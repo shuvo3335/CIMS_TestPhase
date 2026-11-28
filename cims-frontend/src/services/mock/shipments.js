@@ -1,5 +1,5 @@
 import { repos, delay, ApiError, eqi, assertCan } from './core';
-import { toNum, sumBy } from '@/utils/calc';
+import { toNum, sumBy, maxWithTolerance } from '@/utils/calc';
 
 const enrich = (s) => ({
   ...s,
@@ -31,6 +31,16 @@ function validate(data, exceptId) {
   data.contracts.forEach((sc) => {
     const c = repos.contracts.find(sc.contractId);
     const bl = sumBy(sc.spiDocs || [], 'blQty');
+    const pi = repos.pis.filter((p) => p.contractId === sc.contractId)[0];
+    const tol = toNum(c?.tolerance);
+    (sc.spiDocs || []).forEach((d) => {
+      const spi = pi?.spis?.find((x) => x.id === d.spiId);
+      if (!spi || !repos.lcs.filter((l) => l.spiId === spi.id).length) return;
+      const max = maxWithTolerance(spi.qty, tol);
+      if (toNum(d.blQty) > max) {
+        throw new ApiError(`${c?.contractNo}: BL qty for SPI ${spi.spiNo} exceeds SPI qty + ${tol}% tolerance (max ${max})`);
+      }
+    });
     if (toNum(sc.dutyPaidQty) > bl + 1e-9) throw new ApiError(`${c?.contractNo}: Duty paid qty exceeds total BL qty`);
     if (toNum(sc.dischargePermissionQty) > bl + 1e-9) {
       throw new ApiError(`${c?.contractNo}: Discharge permission qty exceeds total BL qty`);
@@ -38,7 +48,12 @@ function validate(data, exceptId) {
   });
 }
 
-const normalize = (data) => ({
+/** BL / CI can only be recorded against SPIs whose LC is open; anything sent for a pending-LC SPI is dropped. */
+const blankDoc = (spiId) => ({ spiId, blNo: '', blDate: null, blQty: null, ciNo: '', ciDate: null, ciAmount: null });
+
+const normalize = (data) => {
+  const openedSpiIds = new Set(repos.lcs.all().map((l) => l.spiId));
+  return {
   ...data,
   demurrageRate: data.demurrageRate === '' || data.demurrageRate == null ? null : toNum(data.demurrageRate),
   contracts: data.contracts.map((sc) => ({
@@ -51,7 +66,7 @@ const normalize = (data) => ({
     dischargePermissionQty:
       sc.dischargePermissionQty === '' || sc.dischargePermissionQty == null ? null : toNum(sc.dischargePermissionQty),
     remarks: sc.remarks || '',
-    spiDocs: (sc.spiDocs || []).map((d) => ({
+    spiDocs: (sc.spiDocs || []).map((d) => (!openedSpiIds.has(d.spiId) ? blankDoc(d.spiId) : {
       spiId: d.spiId,
       blNo: d.blNo || '',
       blDate: d.blDate || null,
@@ -61,7 +76,8 @@ const normalize = (data) => ({
       ciAmount: d.ciAmount === '' || d.ciAmount == null ? null : toNum(d.ciAmount),
     })),
   })),
-});
+  };
+};
 
 export const shipments = {
   async list() {

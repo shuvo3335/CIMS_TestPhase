@@ -106,12 +106,12 @@ function PartiesInfo({ rows }) {
     <>
       {groups.map(({ key, row, contractNos }) => (
         <InfoGroup key={key} title={groups.length > 1 ? `Seller & Buyer · ${contractNos.join(', ')}` : 'Seller & Buyer'}>
-          <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gridTemplateRows: 'repeat(2, auto)', gridAutoFlow: 'column', columnGap: 4 }}>
-            <InfoRow label="Seller Name" value={row.sellerName} />
+          <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gridTemplateRows: 'repeat(2, auto)', gridAutoFlow: 'column', columnGap: 4 }}>            
             <InfoRow label="Buyer Name" value={row.buyerName} />
             <InfoRow label="Buyer IRC No" value={row.buyerIrcNo} />
             <InfoRow label="Buyer TIN No" value={row.buyerTinNo} />
             <InfoRow label="Buyer BIN No" value={row.buyerBinNo} />
+            <InfoRow label="Seller Name" value={row.sellerName} />
           </Box>
         </InfoGroup>
       ))}

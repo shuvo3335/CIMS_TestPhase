@@ -2,6 +2,7 @@ import { useEffect, useMemo } from 'react';
 import { useForm, FormProvider, useWatch, useFieldArray, useFormContext } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useSnackbar } from 'notistack';
 import {
   Stack, Button, Box, Typography, Alert, IconButton, Tooltip, Table, TableHead, TableRow, TableCell, TableBody, TableFooter, Chip, Divider,
 } from '@mui/material';
@@ -21,10 +22,16 @@ import { contractHooks, piHooks, shipmentHooks, useLookups } from '@/hooks/useAp
 import { useSubmit } from '@/hooks/useSubmit';
 import { useUnsavedChanges } from '@/hooks/useUnsavedChanges';
 import { fmtQty, fmtMoney, fmtDateRange } from '@/utils/format';
-import { sumBy, toNum, calcSpiAmount } from '@/utils/calc';
+import { sumBy, toNum, calcSpiAmount, maxWithTolerance } from '@/utils/calc';
 import { LOI_OPTIONS, DOC_ACCEPTANCE_OPTIONS } from '@/utils/constants';
 import { FormActions } from '@/features/contracts/ContractFormPage';
 import { shipmentSchema, shipmentDefaults, emptyShipmentContract, alignSpiDocs, toFormValues } from './schema';
+
+/** Toast / error text when a BL qty is above SPI qty + contract tolerance. */
+const blTolerance = (spi, contract, blQty) => {
+  const tol = toNum(contract?.tolerance);
+  return `BL qty ${fmtQty(blQty)} exceeds SPI ${spi.spiNo} qty ${fmtQty(spi.qty)} + ${tol}% contract tolerance (max ${fmtQty(maxWithTolerance(spi.qty, tol))})`;
+};
 
 export default function ShipmentFormPage() {
   const { id } = useParams();
@@ -67,15 +74,34 @@ export default function ShipmentFormPage() {
   const selected = useWatch({ control, name: 'contracts' }) || [];
   const assignable = useMemo(() => contracts.filter((c) => !c.shipmentId || c.shipmentId === id), [contracts, id]);
 
-  const onSubmit = methods.handleSubmit((values) =>
-    submit(() => (isEdit ? update.mutateAsync({ id, data: values }) : create.mutateAsync(values)), {
+  const { enqueueSnackbar } = useSnackbar();
+
+  const onSubmit = methods.handleSubmit((values) => {
+    // BL qty may exceed its SPI qty only within the contract tolerance.
+    let blocked = false;
+    values.contracts.forEach((sc, i) => {
+      const c = contracts.find((x) => x.id === sc.contractId);
+      const p = pis.find((x) => x.contractId === sc.contractId);
+      (sc.spiDocs || []).forEach((d, j) => {
+        const spi = p?.spis.find((x) => x.id === d.spiId);
+        if (!spi?.lcNo) return;
+        const max = maxWithTolerance(spi.qty, toNum(c?.tolerance));
+        if (toNum(d.blQty) > max) {
+          blocked = true;
+          methods.setError(`contracts.${i}.spiDocs.${j}.blQty`, { type: 'custom', message: `Max ${fmtQty(max)}` });
+          enqueueSnackbar(blTolerance(spi, c, d.blQty), { variant: 'error', preventDuplicate: true });
+        }
+      });
+    });
+    if (blocked) return undefined;
+    return submit(() => (isEdit ? update.mutateAsync({ id, data: values }) : create.mutateAsync(values)), {
       success: isEdit ? 'Shipment updated' : 'Shipment saved',
       onSuccess: (saved) => {
         release();
         navigate(`/shipments/${saved.id}`);
       },
-    }),
-  );
+    });
+  });
 
   if (isEdit && existing.isError) return <ErrorState error={existing.error} onRetry={existing.refetch} />;
   const loading = (isEdit && existing.isLoading) || l1 || l2;
@@ -153,8 +179,36 @@ export default function ShipmentFormPage() {
   );
 }
 
+/** Greyed-out stand-in for a BL / CI field of an SPI whose LC is still pending. */
+function LockedField({ onClick }) {
+  return (
+    <Box
+      onClick={onClick}
+      role="button"
+      aria-disabled
+      sx={(t) => ({
+        minHeight: 40,
+        display: 'flex',
+        alignItems: 'center',
+        px: 1.5,
+        borderRadius: 1,
+        border: 1,
+        borderColor: 'divider',
+        bgcolor: t.palette.action.disabledBackground,
+        color: 'text.disabled',
+        cursor: 'not-allowed',
+        userSelect: 'none',
+      })}
+    >
+      —
+    </Box>
+  );
+}
+
 function ContractBlock({ index, contracts, pis, usedElsewhere, onRemove }) {
   const { control, setValue } = useFormContext();
+  const { enqueueSnackbar } = useSnackbar();
+  const notifyPending = () => enqueueSnackbar('Open the pending LC first to enter BL / CI details', { variant: 'warning', preventDuplicate: true });
   const base = `contracts.${index}`;
   const contractId = useWatch({ control, name: `${base}.contractId` });
   const spiDocs = useWatch({ control, name: `${base}.spiDocs` }) || [];
@@ -183,8 +237,10 @@ function ContractBlock({ index, contracts, pis, usedElsewhere, onRemove }) {
     setValue(`${base}.spiDocs`, alignSpiDocs(p), { shouldDirty: true });
   };
 
-  const blTotal = sumBy(spiDocs, 'blQty');
-  const ciTotal = sumBy(spiDocs, 'ciAmount');
+  // SPIs whose LC is still pending are locked, so they never count toward BL / CI totals.
+  const openDocs = spiDocs.filter((d) => pi?.spis.find((s) => s.id === d.spiId)?.lcNo);
+  const blTotal = sumBy(openDocs, 'blQty');
+  const ciTotal = sumBy(openDocs, 'ciAmount');
 
   return (
     <SectionCard
@@ -249,10 +305,14 @@ function ContractBlock({ index, contracts, pis, usedElsewhere, onRemove }) {
                 <TableBody>
                   {spiDocs.map((d, j) => {
                     const spi = pi.spis.find((s) => s.id === d.spiId);
-                    const over = spi && toNum(d.blQty) > toNum(spi.qty);
+                    const tolerancePct = toNum(contract.tolerance);
+                    const maxBl = spi ? maxWithTolerance(spi.qty, tolerancePct) : 0;
+                    const beyond = spi?.lcNo && toNum(d.blQty) > maxBl;
+                    const over = spi?.lcNo && !beyond && toNum(d.blQty) > toNum(spi.qty);
                     const p = `${base}.spiDocs.${j}`;
+                    const pending = !spi?.lcNo;
                     return (
-                      <TableRow key={d.spiId}>
+                      <TableRow key={d.spiId} sx={pending ? { bgcolor: 'action.hover' } : undefined}>
                         <TableCell sx={{ whiteSpace: 'nowrap' }}>
                           <Typography variant="body2" fontWeight={600}>
                             {spi?.spiNo}
@@ -263,33 +323,56 @@ function ContractBlock({ index, contracts, pis, usedElsewhere, onRemove }) {
                         </TableCell>
                         <TableCell sx={{ whiteSpace: 'nowrap' }}>{spi?.lcNo || <Typography variant="caption" color="warning.main">LC pending</Typography>}</TableCell>
                         <TableCell>
-                          <RHFText name={`${p}.blNo`} placeholder="BL No" />
+                          {pending ? <LockedField onClick={notifyPending} /> : (
+                            <RHFText name={`${p}.blNo`} placeholder="BL No" />
+                          )}
                         </TableCell>
                         <TableCell>
-                          <RHFText name={`${p}.blDate`} type="date" />
+                          {pending ? <LockedField onClick={notifyPending} /> : (
+                            <RHFText name={`${p}.blDate`} type="date" />
+                          )}
                         </TableCell>
                         <TableCell>
-                          <RHFText
-                            name={`${p}.blQty`}
-                            type="number"
-                            placeholder="0.00"
-                            onValueChange={(v) => setValue(`${p}.ciAmount`, String(calcSpiAmount(v, pi.unitPrice)), { shouldDirty: true })}
-                          />
+                          {pending ? (
+                            <LockedField onClick={notifyPending} />
+                          ) : (
+                            <RHFText
+                              name={`${p}.blQty`}
+                              type="number"
+                              placeholder="0.00"
+                              onValueChange={(v) => {
+                                setValue(`${p}.ciAmount`, String(calcSpiAmount(v, pi.unitPrice)), { shouldDirty: true });
+                                if (spi && toNum(v) > maxBl) enqueueSnackbar(blTolerance(spi, contract, v), { variant: 'error', preventDuplicate: true });
+                              }}
+                            />
+                          )}
+                          {beyond && (
+                            <Stack direction="row" spacing={0.5} alignItems="center" sx={{ color: 'error.main', mt: 0.5 }}>
+                              <WarningAmberRoundedIcon sx={{ fontSize: 14 }} />
+                              <Typography variant="caption">Max {fmtQty(maxBl)} (SPI qty + {tolerancePct}%)</Typography>
+                            </Stack>
+                          )}
                           {over && (
                             <Stack direction="row" spacing={0.5} alignItems="center" sx={{ color: 'warning.main', mt: 0.5 }}>
                               <WarningAmberRoundedIcon sx={{ fontSize: 14 }} />
-                              <Typography variant="caption">Above SPI qty</Typography>
+                              <Typography variant="caption">Above SPI qty (within {tolerancePct}% tolerance)</Typography>
                             </Stack>
                           )}
                         </TableCell>
                         <TableCell>
-                          <RHFText name={`${p}.ciNo`} placeholder="CI No" />
+                          {pending ? <LockedField onClick={notifyPending} /> : (
+                            <RHFText name={`${p}.ciNo`} placeholder="CI No" />
+                          )}
                         </TableCell>
                         <TableCell>
-                          <RHFText name={`${p}.ciDate`} type="date" />
+                          {pending ? <LockedField onClick={notifyPending} /> : (
+                            <RHFText name={`${p}.ciDate`} type="date" />
+                          )}
                         </TableCell>
                         <TableCell>
-                          <RHFText name={`${p}.ciAmount`} type="number" placeholder="0.00" slotProps={{ input: { readOnly: true } }} />
+                          {pending ? <LockedField onClick={notifyPending} /> : (
+                            <RHFText name={`${p}.ciAmount`} type="number" placeholder="0.00" slotProps={{ input: { readOnly: true } }} />
+                          )}
                         </TableCell>
                       </TableRow>
                     );
