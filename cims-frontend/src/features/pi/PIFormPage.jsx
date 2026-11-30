@@ -20,12 +20,13 @@ import QtySummaryBar from '@/components/QtySummaryBar';
 import { FormSkeleton, ErrorState, EmptyState } from '@/components/States';
 import { useConfirm } from '@/components/ConfirmProvider';
 import { useSnackbar } from 'notistack';
-import { contractHooks, piHooks, useLookups, useUpdateLookups } from '@/hooks/useApi';
+import { contractHooks, piHooks, useLookups, useAddPort } from '@/hooks/useApi';
 import { useSubmit } from '@/hooks/useSubmit';
 import { useUnsavedChanges } from '@/hooks/useUnsavedChanges';
 import { checkSpiTotal, calcSpiAmount, sumBy, toNum, round2 } from '@/utils/calc';
 import { fmtQty, fmtMoney, fmtDateRange } from '@/utils/format';
 import { FormActions } from '@/features/contracts/ContractFormPage';
+import NotAssigned from '@/features/assignments/NotAssigned';
 import { piSchema, piDefaults, toFormValues } from './schema';
 
 export default function PIFormPage() {
@@ -37,7 +38,7 @@ export default function PIFormPage() {
 
   const { data: contracts = [], isLoading: loadingContracts } = contractHooks.useList();
   const { data: lookups } = useLookups();
-  const updateLookups = useUpdateLookups();
+  const addPortMutation = useAddPort();
   const { enqueueSnackbar } = useSnackbar();
   const existing = piHooks.useOne(id);
 
@@ -47,7 +48,7 @@ export default function PIFormPage() {
     const ports = lookups?.ports ?? [];
     if (ports.some((p) => p.toLowerCase() === port.toLowerCase())) return;
     try {
-      await updateLookups.mutateAsync({ ...lookups, ports: [...ports, port] });
+      await addPortMutation.mutateAsync(port);
       enqueueSnackbar(`Port "${port}" added to the list`, { variant: 'success' });
     } catch (e) {
       enqueueSnackbar(e.message || 'Could not add port', { variant: 'error' });
@@ -84,7 +85,7 @@ export default function PIFormPage() {
   const contractOptions = useMemo(
     () =>
       contracts
-        .filter((c) => (isEdit ? c.id === existing.data?.contractId : c.status === 'ACTIVE' && !c.piId))
+        .filter((c) => (isEdit ? c.id === existing.data?.contractId : c.status === 'ACTIVE' && !c.piId && c.canModify))
         .map((c) => ({ value: c.id, label: `${c.contractNo} · ${c.commodity}`, render: <ContractOption c={c} /> })),
     [contracts, isEdit, existing.data],
   );
@@ -125,6 +126,7 @@ export default function PIFormPage() {
   });
 
   if (isEdit && existing.isError) return <ErrorState error={existing.error} onRetry={existing.refetch} />;
+  if (isEdit && existing.data?.canModify === false) return <NotAssigned what="PI" />;
   const loading = (isEdit && existing.isLoading) || loadingContracts;
 
   return (
@@ -145,7 +147,7 @@ export default function PIFormPage() {
                   <RHFAutocomplete name="contractId" label="Sales Contract No" options={contractOptions} required disabled={isEdit} />
                 </Box>
                 {!isEdit && contractOptions.length === 0 && (
-                  <Alert severity="warning">There are no active sales contracts without a PI. Create a sales contract first.</Alert>
+                  <Alert severity="warning">No contract available. You can open a PI only for an active contract assigned to you that does not have one yet.</Alert>
                 )}
                 {contract && (
                   <DetailGrid

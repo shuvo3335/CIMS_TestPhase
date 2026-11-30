@@ -1,6 +1,8 @@
 import { repos, delay, ApiError, eqi, assertSystemAdmin } from './core';
 import { normalizePermissions } from '@/utils/permissions';
 import { ROLES } from '@/utils/constants';
+import { useAuthStore } from '@/store/authStore';
+import { releaseAllForUser, countActiveForUser } from './assignments';
 
 /** MOCK ONLY: real hashing/verification belongs on the backend. */
 export async function hashPassword(pw) {
@@ -34,7 +36,9 @@ export const auth = {
 export const users = {
   async list() {
     await delay();
-    return repos.users.all().map(adminUser);
+    // Plain-text passwords are visible to the System Administrator only (Admins can open this list to assign contracts).
+    const isSysAdmin = useAuthStore.getState().user?.role === ROLES.SYSTEM_ADMIN;
+    return repos.users.all().map((u) => ({ ...(isSysAdmin ? adminUser(u) : publicUser(u)), activeContracts: countActiveForUser(u.id) }));
   },
   async create({ password, permissions, ...data }) {
     assertSystemAdmin();
@@ -62,7 +66,9 @@ export const users = {
       patch.password = password;
       patch.passwordHash = await hashPassword(password);
     }
-    return adminUser(repos.users.update(id, patch));
+    const saved = repos.users.update(id, patch);
+    if (current?.active && !saved.active) releaseAllForUser(id); // disabled → their contracts become admin-only
+    return adminUser(saved);
   },
   async remove(id, currentUserId) {
     assertSystemAdmin();
@@ -71,6 +77,7 @@ export const users = {
     const u = repos.users.find(id);
     const adminsLeft = repos.users.filter((x) => x.id !== id && x.role === ROLES.SYSTEM_ADMIN).length;
     if (u?.role === ROLES.SYSTEM_ADMIN && adminsLeft === 0) throw new ApiError('Cannot delete the last System Administrator');
+    releaseAllForUser(id);
     repos.users.remove(id);
   },
 };

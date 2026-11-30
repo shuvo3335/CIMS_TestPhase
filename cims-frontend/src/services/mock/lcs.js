@@ -1,4 +1,4 @@
-import { repos, delay, ApiError, eqi, assertCan } from './core';
+import { repos, delay, ApiError, eqi, assertCan, assertCanModifyContract, canModifyContract } from './core';
 import { toNum, maxWithTolerance } from '@/utils/calc';
 import { fmtQty } from '@/utils/format';
 
@@ -17,6 +17,7 @@ const enrich = (lc) => {
     spiNo: spi.spiNo,
     spiQty: spi.qty,
     spiAmount: spi.amount,
+    canModify: canModifyContract(lc.contractId),
   };
 };
 
@@ -91,6 +92,7 @@ export const lcs = {
   /** Open several LCs (one per SPI) against one contract in a single save. */
   async createMany(header, items) {
     assertCan('lc', 'create');
+    assertCanModifyContract(header.contractId);
     await delay();
     if (!items?.length) throw new ApiError('Add at least one LC');
     const spiIds = items.map((i) => i.spiId);
@@ -106,12 +108,17 @@ export const lcs = {
   async update(id, header, item) {
     assertCan('lc', 'edit');
     await delay();
-    if (!repos.lcs.find(id)) throw new ApiError('LC not found', 404);
+    const current = repos.lcs.find(id);
+    if (!current) throw new ApiError('LC not found', 404);
+    assertCanModifyContract(current.contractId);
+    assertCanModifyContract(header.contractId);
     const { pi } = validateLc(header, item, id);
     return enrich(repos.lcs.update(id, build(header, item, pi)));
   },
   async remove(id) {
     assertCan('lc', 'delete');
+    const current = repos.lcs.find(id);
+    if (current) assertCanModifyContract(current.contractId);
     await delay();
     repos.lcs.remove(id);
   },

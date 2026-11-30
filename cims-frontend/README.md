@@ -24,6 +24,7 @@ All data goes through `src/services/api/index.js`. For now it uses the mock serv
 - Contract 1 ─ 1 PI ─< n SPIs; Σ SPI qty must equal contract qty (± tolerance %, Admin → Settings).
 - Each SPI has 1 LC (with amendments; each amendment needs a file), 1 insurance cover note, 1 BL and 1 CI.
 - LC pending qty = contract qty − Σ LC done qty.
+- Contract assignment: each contract has one assigned user (transferable). Only that user, an Admin or the System Administrator can create/edit/delete the contract and its PI, LC and shipment; everyone else is view-only (guard: `assertCanModifyContract` in `services/mock/core.js`, `canModify` flag on API rows). Admins assign from Administration → Users → *Assign Contract*; history is kept in `contractAssignmentHistory`.
 - Delete guards: contract with PI or vessel; PI with LCs; SPI with LC.
 
 ## Structure

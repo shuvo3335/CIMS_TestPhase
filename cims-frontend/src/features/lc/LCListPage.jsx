@@ -175,7 +175,7 @@ export default function LCListPage() {
                                   {g.pendingSpis} SPI(s) pending
                                 </Typography>
                               </Box>
-                              <Can module="lc" action="create"><Button
+                              <Can module="lc" action="create" when={g.contract?.canModify}><Button
                                 size="small"
                                 variant="outlined"
                                 color="secondary"
@@ -237,8 +237,8 @@ export default function LCListPage() {
                                         <TableCell><StatusChip value={l.status} label={STATUS_LABEL[l.status]} /></TableCell>
                                         <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
                                           <Tooltip title="View"><IconButton size="small" onClick={() => navigate(`/lc/${l.id}`)}><VisibilityOutlinedIcon fontSize="small" /></IconButton></Tooltip>
-                                          <Can module="lc" action="edit"><Tooltip title="Edit"><IconButton size="small" onClick={() => navigate(`/lc/${l.id}/edit`)}><EditOutlinedIcon fontSize="small" /></IconButton></Tooltip></Can>
-                                          <Can module="lc" action="delete"><Tooltip title="Delete"><IconButton size="small" color="error" onClick={() => onDelete(l)}><DeleteOutlineIcon fontSize="small" /></IconButton></Tooltip></Can>
+                                          <Can module="lc" action="edit" when={l.canModify}><Tooltip title="Edit"><IconButton size="small" onClick={() => navigate(`/lc/${l.id}/edit`)}><EditOutlinedIcon fontSize="small" /></IconButton></Tooltip></Can>
+                                          <Can module="lc" action="delete" when={l.canModify}><Tooltip title="Delete"><IconButton size="small" color="error" onClick={() => onDelete(l)}><DeleteOutlineIcon fontSize="small" /></IconButton></Tooltip></Can>
                                         </TableCell>
                                       </TableRow>
                                     ))}

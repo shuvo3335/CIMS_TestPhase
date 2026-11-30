@@ -17,12 +17,19 @@ export default function PermissionGrid({ value = {}, onChange, disabled }) {
     onChange(normalizePermissions({ ...value, [moduleKey]: cur }));
   };
 
+  // "All" grants (or clears) every action the module supports.
+  const toggleAll = (m, checked) =>
+    onChange(normalizePermissions({ ...value, [m.key]: Object.fromEntries(m.actions.map((a) => [a, checked])) }));
+
   return (
     <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 2, overflow: 'hidden' }}>
       <Table size="small">
         <TableHead>
           <TableRow>
             <TableCell sx={{ fontWeight: 700 }}>Module</TableCell>
+            <TableCell align="center" sx={{ fontWeight: 700 }}>
+              All
+            </TableCell>
             {ACTIONS.map((a) => (
               <TableCell key={a} align="center" sx={{ fontWeight: 700 }}>
                 {ACTION_LABELS[a]}
@@ -34,6 +41,21 @@ export default function PermissionGrid({ value = {}, onChange, disabled }) {
           {MODULES.map((m) => (
             <TableRow key={m.key} hover>
               <TableCell>{m.label}</TableCell>
+              <TableCell align="center" padding="checkbox">
+                {(() => {
+                  const n = m.actions.filter((a) => value[m.key]?.[a]).length;
+                  return (
+                    <Checkbox
+                      size="small"
+                      disabled={disabled}
+                      checked={n === m.actions.length}
+                      indeterminate={n > 0 && n < m.actions.length}
+                      onChange={(e) => toggleAll(m, e.target.checked)}
+                      slotProps={{ input: { 'aria-label': `${m.label} All` } }}
+                    />
+                  );
+                })()}
+              </TableCell>
               {ACTIONS.map((a) => (
                 <TableCell key={a} align="center" padding="checkbox">
                   {m.actions.includes(a) ? (

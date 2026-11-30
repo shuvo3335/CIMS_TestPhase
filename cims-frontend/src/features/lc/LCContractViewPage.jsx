@@ -45,7 +45,7 @@ export default function LCContractViewPage() {
         actions={
           <>
             {remainingSpis > 0 && (
-              <Can module="lc" action="create">
+              <Can module="lc" action="create" when={contract?.canModify}>
                 <Button variant="outlined" startIcon={<AddIcon />} onClick={() => navigate(`/lc/new?contract=${contractId}`)}>
                   Open Remaining LC ({remainingSpis})
                 </Button>
@@ -58,7 +58,7 @@ export default function LCContractViewPage() {
                 </Button>
               </Can>
             ) : (
-              <Can module="shipment" action="create">
+              <Can module="shipment" action="create" when={contract?.canModify}>
                 <Button variant="contained" color="secondary" startIcon={<DirectionsBoatOutlinedIcon />} onClick={() => navigate(`/shipments/new?contract=${contractId}`)}>
                   Create Shipment
                 </Button>

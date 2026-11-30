@@ -148,8 +148,8 @@ export default function PIListPage() {
                         </TableCell>
                         <TableCell align="right" sx={{ whiteSpace: 'nowrap' }} onClick={(e) => e.stopPropagation()}>
                           <Tooltip title="View PI"><IconButton size="small" onClick={() => navigate(`/pi/${pi.id}`)}><VisibilityOutlinedIcon fontSize="small" /></IconButton></Tooltip>
-                          <Can module="pi" action="edit"><Tooltip title="Edit PI"><IconButton size="small" onClick={() => navigate(`/pi/${pi.id}/edit`)}><EditOutlinedIcon fontSize="small" /></IconButton></Tooltip></Can>
-                          <Can module="pi" action="delete"><Tooltip title="Delete PI"><IconButton size="small" color="error" onClick={() => onDelete(pi)}><DeleteOutlineIcon fontSize="small" /></IconButton></Tooltip></Can>
+                          <Can module="pi" action="edit" when={pi.canModify}><Tooltip title="Edit PI"><IconButton size="small" onClick={() => navigate(`/pi/${pi.id}/edit`)}><EditOutlinedIcon fontSize="small" /></IconButton></Tooltip></Can>
+                          <Can module="pi" action="delete" when={pi.canModify}><Tooltip title="Delete PI"><IconButton size="small" color="error" onClick={() => onDelete(pi)}><DeleteOutlineIcon fontSize="small" /></IconButton></Tooltip></Can>
                         </TableCell>
                       </TableRow>
                       <TableRow>
@@ -200,8 +200,8 @@ export default function PIListPage() {
                                         </TableCell>
                                         <TableCell align="right" sx={{ whiteSpace: 'nowrap' }} onClick={(e) => e.stopPropagation()}>
                           <Tooltip title="View PI"><IconButton size="small" onClick={() => navigate(`/pi/${pi.id}`)}><VisibilityOutlinedIcon fontSize="small" /></IconButton></Tooltip>
-                          <Can module="pi" action="edit"><Tooltip title="Edit PI"><IconButton size="small" onClick={() => navigate(`/pi/${pi.id}/edit`)}><EditOutlinedIcon fontSize="small" /></IconButton></Tooltip></Can>
-                          <Can module="pi" action="delete"><Tooltip title="Delete PI"><IconButton size="small" color="error" onClick={() => onDelete(pi)}><DeleteOutlineIcon fontSize="small" /></IconButton></Tooltip></Can>
+                          <Can module="pi" action="edit" when={pi.canModify}><Tooltip title="Edit PI"><IconButton size="small" onClick={() => navigate(`/pi/${pi.id}/edit`)}><EditOutlinedIcon fontSize="small" /></IconButton></Tooltip></Can>
+                          <Can module="pi" action="delete" when={pi.canModify}><Tooltip title="Delete PI"><IconButton size="small" color="error" onClick={() => onDelete(pi)}><DeleteOutlineIcon fontSize="small" /></IconButton></Tooltip></Can>
                         </TableCell>
                                       </TableRow>
                                     ))}

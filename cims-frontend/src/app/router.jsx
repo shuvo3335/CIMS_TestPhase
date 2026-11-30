@@ -87,7 +87,7 @@ export const router = createBrowserRouter([
         path: 'admin',
         children: [
           {
-            element: <RoleGuard roles={[ROLES.SYSTEM_ADMIN]} />,
+            element: <RoleGuard roles={[ROLES.SYSTEM_ADMIN, ROLES.ADMIN]} />,
             children: [{ path: 'users', element: page(() => import('@/features/users/UserListPage')) }],
           },
           {

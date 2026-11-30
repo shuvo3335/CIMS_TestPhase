@@ -16,13 +16,27 @@ export const CONTRACT_STATUS = [
   { value: 'CLOSED', label: 'Closed' },
 ];
 
+/** Vessel nomination is now the first item of the shipment document checklist. */
+export const NOMINATION_DOC = 'Vessel Nomination';
+export const withNomination = (list = []) => (list.includes(NOMINATION_DOC) ? list : [NOMINATION_DOC, ...list]);
+
 export const UNITS = ['MT', 'KG', 'LTR', 'PCS'];
 
-export const LOI_OPTIONS = [
-  { value: 'PENDING', label: 'Pending' },
-  { value: 'YES', label: 'Received' },
-  { value: 'NO', label: 'Not Required' },
+/** Older records stored LOI status as a code; new ones store the Master Data text itself. */
+const LEGACY_STATUS = { PENDING: 'Pending', YES: 'Received', NO: 'Not Required' };
+export const statusText = (v) => LEGACY_STATUS[v] ?? v ?? '';
+
+export const DISCHARGE_AGAINST_OPTIONS = [
+  { value: 'LOI', label: 'LOI' },
+  { value: 'OBL', label: 'OBL' },
 ];
+
+/** "LOI - Received" / "OBL - Pending" / "-" for a shipment-contract row. */
+export const dischargeAgainstLabel = (c) => {
+  if (c?.dischargeAgainst === 'LOI') return `LOI - ${statusText(c.loi) || '—'}`;
+  if (c?.dischargeAgainst === 'OBL') return `OBL - ${statusText(c.obl) || '—'}`;
+  return '—';
+};
 
 export const DOC_ACCEPTANCE_OPTIONS = [
   { value: 'PENDING', label: 'Pending' },

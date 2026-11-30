@@ -24,6 +24,8 @@ const GROUPS = [
   { key: 'banks', label: 'Banks', hint: 'LC issuing banks' },
   { key: 'ports', label: 'Ports', hint: 'Port of loading / discharge' },
   { key: 'vesselTypes', label: 'Vessel Types' },
+  { key: 'shipmentDocuments', label: 'Shipment Documents', hint: 'Document checklist on the shipment form; order here is the order shown' },
+  { key: 'dischargeStatuses', label: 'LOI / OBL Statuses', hint: 'Dropdown shown after choosing Discharge Against (LOI or OBL) on the shipment form' },
   { key: 'vesselStatuses', label: 'Vessel Statuses', hint: 'Order here is the order shown in dropdowns' },
 ];
 
@@ -216,9 +218,9 @@ export default function SettingsPage() {
   return (
     <>
       <PageHeader
-        title="Settings & Lookups"
+        title="Master Data"
         subtitle="Manage dropdown lists and buyers"
-        breadcrumbs={[{ label: 'Administration' }, { label: 'Settings' }]}
+        breadcrumbs={[{ label: 'Administration' }, { label: 'Master Data' }]}
         actions={
           canEdit && (
             <Button variant="contained" startIcon={<SaveOutlinedIcon />} onClick={save}>

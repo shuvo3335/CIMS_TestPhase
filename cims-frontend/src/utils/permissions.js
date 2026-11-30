@@ -19,7 +19,7 @@ export const MODULES = [
   { key: 'lc', label: 'Letter of Credit (LC)', actions: ACTIONS },
   { key: 'shipment', label: 'Shipment', actions: ACTIONS },
   { key: 'reports', label: 'Reports', actions: ['view'] }, // print / export come with view
-  { key: 'settings', label: 'Settings & Lookups', actions: ACTIONS },
+  { key: 'settings', label: 'Master Data', actions: ACTIONS },
 ];
 
 /** Enforces the rule: create/edit/delete imply view; drops actions a module does not support. */
@@ -41,3 +41,6 @@ export function can(user, moduleKey, action = 'view') {
   if (user.role === ROLES.SYSTEM_ADMIN) return true;
   return !!user.permissions?.[moduleKey]?.[action];
 }
+
+/** System Administrator and Admin can act on every contract; others only on contracts assigned to them. */
+export const isAdminRole = (user) => user?.role === ROLES.SYSTEM_ADMIN || user?.role === ROLES.ADMIN;

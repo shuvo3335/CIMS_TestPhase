@@ -1,4 +1,4 @@
-import { repos, delay, ApiError, eqi, assertCan } from './core';
+import { repos, delay, ApiError, eqi, assertCan, assertCanModifyContract, canModifyContract } from './core';
 import { uid } from '../storage';
 import { calcSpiAmount, checkSpiTotal, toNum, sumBy } from '@/utils/calc';
 import { fmtQty } from '@/utils/format';
@@ -19,6 +19,7 @@ const enrich = (pi) => {
     totalSpiQty: sumBy(pi.spis, 'qty'),
     totalSpiAmount: sumBy(pi.spis, 'amount'),
     lcCount: lcs.length,
+    canModify: canModifyContract(pi.contractId),
     spis: (pi.spis || []).map((s) => {
       const lc = lcs.find((l) => l.spiId === s.id);
       return { ...s, lcId: lc?.id ?? null, lcNo: lc?.lcNo ?? null };
@@ -86,6 +87,7 @@ export const pis = {
   },
   async create(data) {
     assertCan('pi', 'create');
+    assertCanModifyContract(data.contractId);
     await delay();
     validate(data);
     return enrich(repos.pis.insert(normalize(data)));
@@ -95,6 +97,8 @@ export const pis = {
     await delay();
     const current = repos.pis.find(id);
     if (!current) throw new ApiError('PI not found', 404);
+    assertCanModifyContract(current.contractId);
+    assertCanModifyContract(data.contractId);
     const lcs = repos.lcs.filter((l) => l.piId === id);
     if (lcs.length && data.contractId !== current.contractId) {
       throw new ApiError('Contract cannot change once LCs are opened against this PI', 409, 'contractId');
@@ -110,6 +114,8 @@ export const pis = {
   },
   async remove(id) {
     assertCan('pi', 'delete');
+    const current = repos.pis.find(id);
+    if (current) assertCanModifyContract(current.contractId);
     await delay();
     const lcs = repos.lcs.filter((l) => l.piId === id);
     if (lcs.length) throw new ApiError(`This PI has ${lcs.length} LC(s). Delete those LCs first.`, 409);

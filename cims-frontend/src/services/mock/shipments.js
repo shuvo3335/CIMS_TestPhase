@@ -1,7 +1,16 @@
-import { repos, delay, ApiError, eqi, assertCan } from './core';
+import { repos, delay, ApiError, eqi, assertCan, assertCanModifyContract, canModifyContract } from './core';
 import { toNum, sumBy, maxWithTolerance } from '@/utils/calc';
+import { NOMINATION_DOC } from '@/utils/constants';
 
-const enrich = (s) => ({
+/** Legacy shipments kept the nomination in its own field; show it as a checklist document. */
+const withLegacyNomination = (s) =>
+  s.nominationFiles?.length && !(s.documents || []).some((d) => d.docType === NOMINATION_DOC)
+    ? { ...s, documents: [{ docType: NOMINATION_DOC, files: s.nominationFiles }, ...(s.documents || [])] }
+    : s;
+
+const enrich = (raw) => {
+  const s = withLegacyNomination(raw);
+  return {
   ...s,
   contracts: (s.contracts || []).map((sc) => {
     const c = repos.contracts.find(sc.contractId) || {};
@@ -12,7 +21,12 @@ const enrich = (s) => ({
     ...new Set((s.contracts || []).map((sc) => repos.contracts.find(sc.contractId)?.commodity).filter(Boolean)),
   ],
   totalBlQty: sumBy(s.contracts || [], (sc) => sumBy(sc.spiDocs || [], 'blQty')),
-});
+  // A vessel can carry several contracts, so the user must hold every one of them (admins always can).
+  canModify: (s.contracts || []).every((sc) => canModifyContract(sc.contractId)),
+  };
+};
+
+const assertCanModifyAll = (contracts = []) => contracts.forEach((sc) => assertCanModifyContract(sc.contractId));
 
 function validate(data, exceptId) {
   if (!data.contracts?.length) throw new ApiError('Add at least one contract to this vessel');
@@ -55,11 +69,15 @@ const normalize = (data) => {
   const openedSpiIds = new Set(repos.lcs.all().map((l) => l.spiId));
   return {
   ...data,
+  nominationFiles: [], // merged into the document checklist
+  // Checklist: keep only documents that actually have a file; the rest stay "Pending".
+  documents: (data.documents || []).filter((d) => d.docType && d.files?.length).map((d) => ({ docType: d.docType, files: d.files })),
   demurrageRate: data.demurrageRate === '' || data.demurrageRate == null ? null : toNum(data.demurrageRate),
   contracts: data.contracts.map((sc) => ({
     contractId: sc.contractId,
-    loi: sc.loi,
-    loiDate: sc.loiDate || null,
+    dischargeAgainst: sc.dischargeAgainst || '',
+    loi: sc.dischargeAgainst === 'LOI' ? sc.loi || 'Pending' : 'Pending',
+    obl: sc.dischargeAgainst === 'OBL' ? sc.obl || 'Pending' : 'Pending',
     docPaymentAcceptance: sc.docPaymentAcceptance,
     docPaymentDate: sc.docPaymentDate || null,
     dutyPaidQty: sc.dutyPaidQty === '' || sc.dutyPaidQty == null ? null : toNum(sc.dutyPaidQty),
@@ -92,6 +110,7 @@ export const shipments = {
   },
   async create(data) {
     assertCan('shipment', 'create');
+    assertCanModifyAll(data.contracts);
     await delay();
     validate(data);
     return enrich(repos.shipments.insert(normalize(data)));
@@ -99,12 +118,16 @@ export const shipments = {
   async update(id, data) {
     assertCan('shipment', 'edit');
     await delay();
-    if (!repos.shipments.find(id)) throw new ApiError('Shipment not found', 404);
+    const current = repos.shipments.find(id);
+    if (!current) throw new ApiError('Shipment not found', 404);
+    assertCanModifyAll(current.contracts);
+    assertCanModifyAll(data.contracts);
     validate(data, id);
     return enrich(repos.shipments.update(id, normalize(data)));
   },
   async remove(id) {
     assertCan('shipment', 'delete');
+    assertCanModifyAll(repos.shipments.find(id)?.contracts);
     await delay();
     repos.shipments.remove(id);
   },

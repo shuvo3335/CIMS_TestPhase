@@ -54,6 +54,8 @@ export const repos = {
   pis: createRepository('pis', 'pi_'),
   lcs: createRepository('lcs', 'lc_'),
   shipments: createRepository('shipments', 'sh_'),
+  contractAssignments: createRepository('contractAssignments', 'ca_'),
+  contractAssignmentHistory: createRepository('contractAssignmentHistory', 'cah_'),
 };
 
 export const eqi = (a, b) => String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase();
@@ -68,5 +70,61 @@ export function assertCan(moduleKey, action) {
 export function assertSystemAdmin() {
   if (useAuthStore.getState().user?.role !== ROLES.SYSTEM_ADMIN) {
     throw new ApiError('Only the System Administrator can manage users', 403);
+  }
+}
+
+/** System Administrator and Admin act on every contract; everyone else only on contracts assigned to them. */
+export const isPrivileged = (user) => user?.role === ROLES.SYSTEM_ADMIN || user?.role === ROLES.ADMIN;
+
+/** Active assignment of a contract: matched by linked contract id, else by contract no for a not-yet-created contract. */
+export function findActiveAssignment({ contractId, contractNo }) {
+  const rows = repos.contractAssignments.filter((a) => a.status === 'active');
+  return (
+    (contractId && rows.find((a) => a.salesContractId === contractId)) ||
+    (contractNo && rows.find((a) => !a.salesContractId && eqi(a.contractNo, contractNo))) ||
+    null
+  );
+}
+
+/** Non-throwing check behind the `canModify` flag on API responses. */
+export function canModifyContract(contractId) {
+  const user = useAuthStore.getState().user;
+  if (!user) return false;
+  if (isPrivileged(user)) return true;
+  const c = repos.contracts.find(contractId);
+  if (!c) return false;
+  const a = findActiveAssignment({ contractId: c.id, contractNo: c.contractNo });
+  return !!a && a.assignedTo === user.id;
+}
+
+/** Mock server guard: a contract and everything under it (PI, LC, shipment) is changed only by its assigned user or an admin. */
+export function assertCanModifyContract(contractId) {
+  if (!canModifyContract(contractId)) {
+    const c = repos.contracts.find(contractId);
+    throw new ApiError(
+      `Contract ${c?.contractNo ?? ''} is not assigned to you. Only the assigned user or an admin can create, edit or delete it.`,
+      403,
+    );
+  }
+}
+
+const userNameOf = (id) => (id ? repos.users.find(id)?.name ?? null : null);
+
+/** Assignment fields exposed on a contract (details page, lists). */
+export function assignmentInfo(c) {
+  const a = findActiveAssignment({ contractId: c.id, contractNo: c.contractNo });
+  return {
+    assignmentId: a?.id ?? null,
+    assignedTo: a?.assignedTo ?? null,
+    assignedToName: userNameOf(a?.assignedTo),
+    transferredTo: a?.transferredTo ?? null,
+    transferredToName: userNameOf(a?.transferredTo),
+    assignedAt: a?.assignedAt ?? null,
+  };
+}
+
+export function assertPrivileged() {
+  if (!isPrivileged(useAuthStore.getState().user)) {
+    throw new ApiError('Only the System Administrator or an Admin can manage contract assignments', 403);
   }
 }

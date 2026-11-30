@@ -33,11 +33,11 @@ export default function PIViewPage() {
               </Button></Can>
             )}
             {pendingLc > 0 && (
-              <Can module="lc" action="create"><Button variant="outlined" color="secondary" startIcon={<AccountBalanceOutlinedIcon />} onClick={() => navigate(`/lc/new?contract=${pi.contractId}`)}>
+              <Can module="lc" action="create" when={pi.canModify}><Button variant="outlined" color="secondary" startIcon={<AccountBalanceOutlinedIcon />} onClick={() => navigate(`/lc/new?contract=${pi.contractId}`)}>
                 Open LC ({pendingLc} pending)
               </Button></Can>
             )}
-            <Can module="pi" action="edit"><Button variant="contained" startIcon={<EditOutlinedIcon />} onClick={() => navigate(`/pi/${id}/edit`)}>
+            <Can module="pi" action="edit" when={pi.canModify}><Button variant="contained" startIcon={<EditOutlinedIcon />} onClick={() => navigate(`/pi/${id}/edit`)}>
               Edit
             </Button></Can>
           </>

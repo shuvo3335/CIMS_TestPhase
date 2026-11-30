@@ -9,14 +9,18 @@ import { StatusChip } from '@/components/Common';
 import { useVesselReport, useLookups } from '@/hooks/useApi';
 import { sumBy } from '@/utils/calc';
 import { fmtDateRange, fmtDate } from '@/utils/format';
-import { labelOf, LOI_OPTIONS, DOC_ACCEPTANCE_OPTIONS } from '@/utils/constants';
+import { dischargeAgainstLabel, DOC_ACCEPTANCE_OPTIONS } from '@/utils/constants';
 import { useCan } from '@/store/authStore';
 
 /** Columns shared by the grid and CSV export, in the order the business asked for. */
 export const reportColumns = [
   { field: 'vesselName', headerName: 'Vessel Name', pinned: 'left', minWidth: 170, valueFormatter: (p) => (p.data?.__total ? p.value : p.value || 'Not Assigned') },
+  
   { field: 'contractNo', headerName: 'Contract No', minWidth: 160 },
   { field: 'createdByName', headerName: 'Created By', minWidth: 160, valueFormatter: (p) => (p.data?.__total ? '' : p.value || '—') },
+  { field: 'shipper', headerName: 'Shipper', minWidth: 160, valueFormatter: (p) => (p.data?.__total ? '' : p.value || '—') },
+  { field: 'consignee', headerName: 'Consignee', minWidth: 160, valueFormatter: (p) => (p.data?.__total ? '' : p.value || '—') },
+  { field: 'notifyParty', headerName: 'Notify Party', minWidth: 160, valueFormatter: (p) => (p.data?.__total ? '' : p.value || '—') },
   { field: 'buyerName', headerName: 'Buyer Name', minWidth: 180, valueFormatter: (p) => (p.data?.__total ? '' : p.value || '—') },
   { field: 'buyerIrcNo', headerName: 'Buyer IRC No', minWidth: 140, valueFormatter: (p) => (p.data?.__total ? '' : p.value || '—') },
   { field: 'buyerTinNo', headerName: 'Buyer TIN No', minWidth: 140, valueFormatter: (p) => (p.data?.__total ? '' : p.value || '—') },
@@ -54,17 +58,17 @@ export const reportColumns = [
     cellStyle: (p) => (p.value > 0 ? { color: 'var(--ag-pending-color, #E69A1A)', fontWeight: 650 } : null),
   }),
   {
-    field: 'loi',
-    headerName: 'LOI',
+    field: 'dischargeAgainst',
+    headerName: 'Discharge Against',
     minWidth: 120,
-    valueFormatter: (p) => (p.data?.__total ? '' : `${labelOf(LOI_OPTIONS, p.value)}${p.data?.loiDate ? ` (${fmtDate(p.data.loiDate)})` : ''}`),
+    valueFormatter: (p) => (p.data?.__total ? '' : dischargeAgainstLabel(p.data)),
   },
-  {
-    field: 'docPaymentAcceptance',
-    headerName: 'Doc Payment Acceptance',
-    minWidth: 190,
-    valueFormatter: (p) => (p.data?.__total ? '' : `${labelOf(DOC_ACCEPTANCE_OPTIONS, p.value)}${p.data?.docPaymentDate ? ` (${fmtDate(p.data.docPaymentDate)})` : ''}`),
-  },
+  // {
+  //   field: 'docPaymentAcceptance',
+  //   headerName: 'Doc Payment Acceptance',
+  //   minWidth: 190,
+  //   valueFormatter: (p) => (p.data?.__total ? '' : `${labelOf(DOC_ACCEPTANCE_OPTIONS, p.value)}${p.data?.docPaymentDate ? ` (${fmtDate(p.data.docPaymentDate)})` : ''}`),
+  // },
   numCol('dutyPaidQty', 'Duty Paid Qty', { minWidth: 130 }),
   numCol('dischargePermissionQty', 'Discharge Permission Qty', { minWidth: 190 }),
   { field: 'remarks', headerName: 'Remarks', minWidth: 220, tooltipField: 'remarks' },

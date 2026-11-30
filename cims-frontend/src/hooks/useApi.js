@@ -2,7 +2,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/services/api';
 
 /** Every mutation invalidates all entity lists, because records are cross-linked. */
-const ALL_KEYS = ['contracts', 'pis', 'lcs', 'shipments', 'reports', 'users', 'lookups', 'settings'];
+const ALL_KEYS = ['contracts', 'pis', 'lcs', 'shipments', 'reports', 'users', 'lookups', 'settings', 'assignments'];
 
 function useInvalidatingMutation(fn) {
   const qc = useQueryClient();
@@ -53,7 +53,19 @@ export const useVesselDetail = (shipmentId) =>
 
 export const useLookups = () =>
   useQuery({ queryKey: ['lookups'], queryFn: () => api.lookups.get(), staleTime: 5 * 60_000 });
+export const useAddPort = () => useInvalidatingMutation((name) => api.lookups.addPort(name));
 export const useUpdateLookups = () => useInvalidatingMutation((data) => api.lookups.update(data));
 
 export const useSettings = () => useQuery({ queryKey: ['settings'], queryFn: () => api.settings.get() });
 export const useUpdateSettings = () => useInvalidatingMutation((data) => api.settings.update(data));
+
+export const assignmentHooks = {
+  useForUser: (userId) => useQuery({ queryKey: ['assignments', 'user', userId], queryFn: () => api.assignments.forUser(userId), enabled: !!userId }),
+  useAssignable: (includeCompleted = false) =>
+    useQuery({ queryKey: ['assignments', 'assignable', includeCompleted], queryFn: () => api.assignments.assignable({ includeCompleted }) }),
+  useMine: (enabled = true) => useQuery({ queryKey: ['assignments', 'mine'], queryFn: () => api.assignments.mine(), enabled }),
+  useHistory: (params) =>
+    useQuery({ queryKey: ['assignments', 'history', params?.contractId, params?.contractNo], queryFn: () => api.assignments.history(params), enabled: !!(params?.contractId || params?.contractNo) }),
+  useAssign: () => useInvalidatingMutation((payload) => api.assignments.assign(payload)),
+  useRelease: () => useInvalidatingMutation((assignmentId) => api.assignments.release(assignmentId)),
+};

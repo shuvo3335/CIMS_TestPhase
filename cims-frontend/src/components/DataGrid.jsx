@@ -13,7 +13,10 @@ import { EmptyState } from './States';
 
 function ActionsCell({ data, context }) {
   if (!data || data.__total) return null;
-  const { onView, onEdit, onDelete } = context;
+  const { onView } = context;
+  // Rows flagged canModify:false (contract not assigned to this user) are view-only.
+  const onEdit = data.canModify === false ? undefined : context.onEdit;
+  const onDelete = data.canModify === false ? undefined : context.onDelete;
   return (
     <Stack direction="row" spacing={0.25} alignItems="center" sx={{ height: '100%' }}>
       {onView && (

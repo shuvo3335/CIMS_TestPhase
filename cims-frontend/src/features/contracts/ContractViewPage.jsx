@@ -10,6 +10,7 @@ import { contractHooks } from '@/hooks/useApi';
 import { fmtDate, fmtQty, fmtMoney } from '@/utils/format';
 import { labelOf, PACKAGING } from '@/utils/constants';
 import Can from '@/components/Can';
+import ContractOwnership from '@/features/assignments/ContractOwnership';
 
 export default function ContractViewPage() {
   const { id } = useParams();
@@ -33,12 +34,12 @@ export default function ContractViewPage() {
               </Button></Can>
             ) : (
               c.status === 'ACTIVE' && (
-                <Can module="pi" action="create"><Button variant="outlined" color="secondary" startIcon={<ReceiptLongOutlinedIcon />} onClick={() => navigate(`/pi/new?contract=${c.id}`)}>
+                <Can module="pi" action="create" when={c.canModify}><Button variant="outlined" color="secondary" startIcon={<ReceiptLongOutlinedIcon />} onClick={() => navigate(`/pi/new?contract=${c.id}`)}>
                   Open PI
                 </Button></Can>
               )
             )}
-            <Can module="sales_contract" action="edit"><Button variant="contained" startIcon={<EditOutlinedIcon />} onClick={() => navigate(`/contracts/${id}/edit`)}>
+            <Can module="sales_contract" action="edit" when={c.canModify}><Button variant="contained" startIcon={<EditOutlinedIcon />} onClick={() => navigate(`/contracts/${id}/edit`)}>
               Edit
             </Button></Can>
           </>
@@ -76,6 +77,7 @@ export default function ContractViewPage() {
             ]}
           />
         </SectionCard>
+        <ContractOwnership contract={c} />
         <SectionCard title="Documents">
           <FileList files={c.files} />
         </SectionCard>

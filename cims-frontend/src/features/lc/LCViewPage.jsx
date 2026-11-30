@@ -38,11 +38,11 @@ export default function LCViewPage() {
                 View Shipment
               </Button></Can>
             ) : (
-              <Can module="shipment" action="create"><Button variant="outlined" color="secondary" startIcon={<DirectionsBoatOutlinedIcon />} onClick={() => navigate(`/shipments/new?contract=${lc.contractId}`)}>
+              <Can module="shipment" action="create" when={lc.canModify}><Button variant="outlined" color="secondary" startIcon={<DirectionsBoatOutlinedIcon />} onClick={() => navigate(`/shipments/new?contract=${lc.contractId}`)}>
                 Create Shipment
               </Button></Can>
             )}
-            <Can module="lc" action="edit"><Button variant="contained" startIcon={<EditOutlinedIcon />} onClick={() => navigate(`/lc/${id}/edit`)}>
+            <Can module="lc" action="edit" when={lc.canModify}><Button variant="contained" startIcon={<EditOutlinedIcon />} onClick={() => navigate(`/lc/${id}/edit`)}>
               Edit
             </Button></Can>
           </>

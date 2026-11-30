@@ -2,6 +2,7 @@ import { readJSON, writeJSON, clearAll } from '../storage';
 import { clearFiles } from '../fileStore';
 import { repos } from './core';
 import { hashPassword } from './authUsers';
+import { migrateAssignments } from './assignments';
 import { calcSpiAmount, calcTotalPrice } from '@/utils/calc';
 
 const SEED_VERSION = 1;
@@ -81,12 +82,12 @@ async function seed() {
 
   const blQtys = [7985.5, 8002.1, 7996.75, 8000, 7990.2, 7498.3, 7505];
   const shipment = {
-    id: 'sh_oceanpride', vesselName: 'MV OCEAN PRIDE', vesselType: 'Supramax', imoNo: '9456123', flag: 'Panama', portOfRegistry: 'Panama City',
+    id: 'sh_oceanpride', vesselName: 'MV OCEAN PRIDE', vesselType: 'Supramax', imoNo: '9456123', flag: 'Panama', shipper: 'Agro Trade Bulgaria EOOD', consignee: 'NGI Foods Ltd.', notifyParty: 'NGI Foods Ltd.', portOfRegistry: 'Panama City',
     holdHatch: '5/5', demurrageRate: 14500, status: 'Sailed', eta: '2026-11-25', etc: '2026-11-20', spd: '2026-10-01', sld: '2026-10-02',
     nominationFiles: [sampleFile('Vessel Nomination - MV Ocean Pride.pdf')],
     contracts: [
       {
-        contractId: c1.id, loi: 'YES', loiDate: '2026-10-05', docPaymentAcceptance: 'ACCEPTED', docPaymentDate: '2026-10-20',
+        contractId: c1.id, dischargeAgainst: 'LOI', loi: 'Received', obl: 'Pending', docPaymentAcceptance: 'ACCEPTED', docPaymentDate: '2026-10-20',
         dutyPaidQty: 24000, dischargePermissionQty: 16000, remarks: 'Partial duty paid; balance on arrival.',
         spiDocs: pi1.spis.map((s, i) => ({
           spiId: s.id, blNo: `VAR/CTG/26/${String(101 + i)}`, blDate: '2026-10-01', blQty: blQtys[i],
@@ -101,6 +102,9 @@ async function seed() {
   repos.pis.replaceAll([pi1, pi2]);
   repos.lcs.replaceAll([...lcs1, ...lcs2]);
   repos.shipments.replaceAll([shipment]);
+  repos.contractAssignments.replaceAll([]);
+  repos.contractAssignmentHistory.replaceAll([]);
+  migrateAssignments({ force: true });
   writeJSON('seedVersion', SEED_VERSION);
 }
 
@@ -109,6 +113,7 @@ export async function ensureSeeded() {
     // Migration: the original seeded admin becomes the System Administrator.
     const legacy = repos.users.find('u_admin');
     if (legacy && legacy.role === 'ADMIN') repos.users.update('u_admin', { role: 'SYSTEM_ADMIN' });
+    migrateAssignments(); // one-time: existing contracts → creator (or System Administrator)
     return;
   }
   await seed();

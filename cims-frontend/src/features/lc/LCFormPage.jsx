@@ -22,6 +22,7 @@ import { toNum, round2, latestLcValue, maxWithTolerance, calcSpiAmount } from '@
 import { LC_TYPES, labelOf } from '@/utils/constants';
 import { FormActions } from '@/features/contracts/ContractFormPage';
 import AmendmentSection from './AmendmentSection';
+import NotAssigned from '@/features/assignments/NotAssigned';
 import { lcSchema, lcDefaults, emptyLc, toFormValues } from './schema';
 
 export default function LCFormPage() {
@@ -69,7 +70,7 @@ export default function LCFormPage() {
   const contractOptions = useMemo(
     () =>
       contracts
-        .filter((c) => c.piId)
+        .filter((c) => c.piId && (isEdit || c.canModify))
         .map((c) => {
           const p = pis.find((x) => x.id === c.piId);
           const pending = p ? p.spis.length - p.lcCount : 0;
@@ -171,6 +172,7 @@ export default function LCFormPage() {
   });
 
   if (isEdit && existing.isError) return <ErrorState error={existing.error} onRetry={existing.refetch} />;
+  if (isEdit && existing.data?.canModify === false) return <NotAssigned what="LC" />;
   const loading = (isEdit && existing.isLoading) || lc1 || lc2;
 
   return (

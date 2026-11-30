@@ -12,8 +12,11 @@ import PageHeader from '@/components/PageHeader';
 import { SectionCard, FormGrid, Span, ReadOnlyField } from '@/components/Common';
 import { RHFText, RHFAutocomplete } from '@/components/form/RHFFields';
 import { RHFFileUploader } from '@/components/FileUploader';
-import { FormSkeleton, ErrorState } from '@/components/States';
-import { contractHooks, useLookups } from '@/hooks/useApi';
+import { FormSkeleton, ErrorState, EmptyState } from '@/components/States';
+import { contractHooks, assignmentHooks, useLookups } from '@/hooks/useApi';
+import { useAuthStore } from '@/store/authStore';
+import { isAdminRole } from '@/utils/permissions';
+import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import { useSubmit } from '@/hooks/useSubmit';
 import { useUnsavedChanges } from '@/hooks/useUnsavedChanges';
 import { calcTotalPrice } from '@/utils/calc';
@@ -27,6 +30,10 @@ export default function ContractFormPage() {
   const navigate = useNavigate();
   const { data: lookups } = useLookups();
   const existing = contractHooks.useOne(id);
+  const user = useAuthStore((s) => s.user);
+  // Non-admin users can only create a contract whose no was assigned to them by an admin.
+  const restricted = !isEdit && !isAdminRole(user);
+  const mine = assignmentHooks.useMine(restricted);
   const create = contractHooks.useCreate();
   const update = contractHooks.useUpdate();
 
@@ -58,6 +65,19 @@ export default function ContractFormPage() {
     }),
   );
 
+  if (restricted && mine.isLoading) return <FormSkeleton sections={3} />;
+  if (restricted && !(mine.data ?? []).length) {
+    return (
+      <>
+        <PageHeader title="New Sales Contract" breadcrumbs={[{ label: 'Sales Contract', to: '/contracts' }, { label: 'New' }]} />
+        <EmptyState
+          icon={<LockOutlinedIcon />}
+          title="No contract assigned"
+          message="You can only create a sales contract for a contract no assigned to you. Ask an Admin to assign one."
+        />
+      </>
+    );
+  }
   if (isEdit && existing.isError) return <ErrorState error={existing.error} onRetry={existing.refetch} />;
 
   const crumbs = [{ label: 'Sales Contract', to: '/contracts' }, { label: isEdit ? 'Edit' : 'New' }];
@@ -78,7 +98,11 @@ export default function ContractFormPage() {
             )}
             <SectionCard title="Contract Information" icon={<HandshakeOutlinedIcon />}>
               <FormGrid columns={4}>
-                <RHFText name="contractNo" label="Contract No" required />
+                {restricted ? (
+                  <RHFAutocomplete name="contractNo" label="Contract No (assigned to you)" options={(mine.data ?? []).map((m) => m.contractNo)} required />
+                ) : (
+                  <RHFText name="contractNo" label="Contract No" required />
+                )}
                 <RHFText name="date" label="Contract Date" type="date" required />
                 <RHFText name="status" label="Status" options={CONTRACT_STATUS} required />
                 <RHFAutocomplete

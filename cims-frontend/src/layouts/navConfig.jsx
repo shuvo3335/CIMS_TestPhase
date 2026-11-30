@@ -68,12 +68,12 @@ export const NAV = [
   },
   {
     id: 'admin',
-    label: 'Administration',
+    label: 'Admin Panel',
     icon: <AdminPanelSettingsOutlinedIcon />,
     match: '/admin',
     children: [
-      { label: 'Users', to: '/admin/users', roles: [ROLES.SYSTEM_ADMIN] },
-      { label: 'Settings & Lookups', to: '/admin/settings', module: 'settings' },
+      { label: 'Users', to: '/admin/users', roles: [ROLES.SYSTEM_ADMIN, ROLES.ADMIN] },
+      { label: 'Master Data', to: '/admin/settings', module: 'settings' },
     ],
   },
 ];

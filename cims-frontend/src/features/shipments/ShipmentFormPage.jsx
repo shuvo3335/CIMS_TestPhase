@@ -23,8 +23,10 @@ import { useSubmit } from '@/hooks/useSubmit';
 import { useUnsavedChanges } from '@/hooks/useUnsavedChanges';
 import { fmtQty, fmtMoney, fmtDateRange } from '@/utils/format';
 import { sumBy, toNum, calcSpiAmount, maxWithTolerance } from '@/utils/calc';
-import { LOI_OPTIONS, DOC_ACCEPTANCE_OPTIONS } from '@/utils/constants';
+import { DISCHARGE_AGAINST_OPTIONS, DOC_ACCEPTANCE_OPTIONS, withNomination } from '@/utils/constants';
 import { FormActions } from '@/features/contracts/ContractFormPage';
+import { DocumentChecklistForm } from './DocumentChecklist';
+import NotAssigned from '@/features/assignments/NotAssigned';
 import { shipmentSchema, shipmentDefaults, emptyShipmentContract, alignSpiDocs, toFormValues } from './schema';
 
 /** Toast / error text when a BL qty is above SPI qty + contract tolerance. */
@@ -63,7 +65,7 @@ export default function ShipmentFormPage() {
   useEffect(() => {
     if (isEdit || !presetContractId || l1 || l2) return;
     const c = contracts.find((x) => x.id === presetContractId);
-    if (!c || c.shipmentId) return;
+    if (!c || c.shipmentId || !c.canModify) return;
     if (methods.getValues('contracts.0.contractId')) return;
     const p = pis.find((x) => x.contractId === presetContractId);
     methods.setValue('contracts.0', { ...emptyShipmentContract(), contractId: presetContractId, spiDocs: alignSpiDocs(p) });
@@ -72,7 +74,7 @@ export default function ShipmentFormPage() {
   }, [isEdit, presetContractId, l1, l2]);
 
   const selected = useWatch({ control, name: 'contracts' }) || [];
-  const assignable = useMemo(() => contracts.filter((c) => !c.shipmentId || c.shipmentId === id), [contracts, id]);
+  const assignable = useMemo(() => contracts.filter((c) => (!c.shipmentId || c.shipmentId === id) && (c.canModify || c.shipmentId === id)), [contracts, id]);
 
   const { enqueueSnackbar } = useSnackbar();
 
@@ -104,6 +106,7 @@ export default function ShipmentFormPage() {
   });
 
   if (isEdit && existing.isError) return <ErrorState error={existing.error} onRetry={existing.refetch} />;
+  if (isEdit && existing.data?.canModify === false) return <NotAssigned what="shipment" />;
   const loading = (isEdit && existing.isLoading) || l1 || l2;
   const unusedCount = assignable.filter((c) => !selected.some((s) => s.contractId === c.id)).length;
 
@@ -120,11 +123,14 @@ export default function ShipmentFormPage() {
         <FormProvider {...methods}>
           <Stack component="form" spacing={3} onSubmit={onSubmit} noValidate>
             <SectionCard title="Vessel Details" icon={<DirectionsBoatOutlinedIcon />}>
-              <FormGrid columns={6}>
+              <FormGrid columns={7}>
                 <RHFText name="vesselName" label="Vessel Name" required placeholder="MV …" slotProps={{ htmlInput: { style: { textTransform: 'uppercase' } } }} />
                 <RHFAutocomplete name="vesselType" label="Vessel Type" options={lookups?.vesselTypes ?? []} required />
                 <RHFText name="imoNo" label="IMO No" required slotProps={{ htmlInput: { inputMode: 'numeric', maxLength: 7 } }} />
                 <RHFText name="flag" label="Flag" required />
+                <RHFText name="shipper" label="Shipper" />
+                <RHFText name="consignee" label="Consignee" />
+                <RHFText name="notifyParty" label="Notify Party" />
                 <RHFText name="portOfRegistry" label="Port of Registry" />
                 <RHFText name="holdHatch" label="Hold / Hatch" placeholder="e.g. 5/5" />
                 <RHFText name="demurrageRate" label="Demurrage Rate" type="number" endAdornment="USD/day" />
@@ -161,14 +167,8 @@ export default function ShipmentFormPage() {
               ))}
             </Stack>
 
-            <SectionCard title="Vessel Nomination" subtitle="Upload the vessel nomination file" icon={<AttachFileOutlinedIcon />}>
-              <RHFFileUploader name="nominationFiles" />
-            </SectionCard>
-
-            <SectionCard title="Document Checklist" subtitle="Coming in a later release" icon={<FactCheckOutlinedIcon />}>
-              <Alert severity="info" variant="outlined">
-                A shipping-document checklist (e.g. phytosanitary, certificate of origin, fumigation, weight &amp; quality certificates) with per-document uploads will be added here later.
-              </Alert>
+            <SectionCard title="Document Checklist" subtitle="Select a document, then upload its file" icon={<FactCheckOutlinedIcon />}>
+              <DocumentChecklistForm master={withNomination(lookups?.shipmentDocuments)} />
             </SectionCard>
 
             <FormActions submitting={formState.isSubmitting} onCancel={() => navigate(-1)} label={isEdit ? 'Update Shipment' : 'Save Shipment'} />
@@ -211,6 +211,8 @@ function ContractBlock({ index, contracts, pis, usedElsewhere, onRemove }) {
   const notifyPending = () => enqueueSnackbar('Open the pending LC first to enter BL / CI details', { variant: 'warning', preventDuplicate: true });
   const base = `contracts.${index}`;
   const contractId = useWatch({ control, name: `${base}.contractId` });
+  const { data: lookups } = useLookups();
+  const dischargeAgainst = useWatch({ control, name: `${base}.dischargeAgainst` });
   const spiDocs = useWatch({ control, name: `${base}.spiDocs` }) || [];
   const contract = contracts.find((c) => c.id === contractId);
   const pi = pis.find((p) => p.contractId === contractId);
@@ -401,10 +403,11 @@ function ContractBlock({ index, contracts, pis, usedElsewhere, onRemove }) {
                 Import Status (shown in Vessel Report)
               </Typography>
               <FormGrid columns={4}>
-                <RHFText name={`${base}.loi`} label="LOI" options={LOI_OPTIONS} />
-                <RHFText name={`${base}.loiDate`} label="LOI Date" type="date" />
-                <RHFText name={`${base}.docPaymentAcceptance`} label="Doc Payment Acceptance" options={DOC_ACCEPTANCE_OPTIONS} />
-                <RHFText name={`${base}.docPaymentDate`} label="Acceptance Date" type="date" />
+                <RHFText name={`${base}.dischargeAgainst`} label="Discharge Against" options={DISCHARGE_AGAINST_OPTIONS} />
+                {dischargeAgainst === 'LOI' && <RHFText name={`${base}.loi`} label="LOI" options={lookups?.dischargeStatuses ?? []} />}
+                {dischargeAgainst === 'OBL' && <RHFText name={`${base}.obl`} label="OBL" options={lookups?.dischargeStatuses ?? []} />}
+                {/* <RHFText name={`${base}.docPaymentAcceptance`} label="Doc Payment Acceptance" options={DOC_ACCEPTANCE_OPTIONS} />
+                <RHFText name={`${base}.docPaymentDate`} label="Acceptance Date" type="date" /> */}
                 <RHFText name={`${base}.dutyPaidQty`} label="Duty Paid Qty" type="number" endAdornment={contract.unit} helperText={`Max ${fmtQty(blTotal)} (total BL qty)`} />
                 <RHFText name={`${base}.dischargePermissionQty`} label="Discharge Permission Qty" type="number" endAdornment={contract.unit} />
                 <Span cols={2}>

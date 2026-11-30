@@ -1,4 +1,5 @@
-import { repos, delay, ApiError, eqi, assertCan } from './core';
+import { repos, delay, ApiError, eqi, assertCan, assertCanModifyContract, canModifyContract, findActiveAssignment, assignmentInfo, isPrivileged } from './core';
+import { isContractPending, linkAssignmentOnCreate, syncAssignmentContractNo, releaseForContract } from './assignments';
 import { calcTotalPrice, toNum } from '@/utils/calc';
 import { useAuthStore } from '@/store/authStore';
 
@@ -16,6 +17,9 @@ const enrich = (c) => {
     spiCount: pi?.spis?.length ?? 0,
     shipmentId: sh?.id ?? null,
     vesselName: sh?.vesselName ?? null,
+    ...assignmentInfo(c),
+    isPending: isContractPending(c.id),
+    canModify: canModifyContract(c.id),
   };
 };
 
@@ -48,10 +52,20 @@ export const contracts = {
     await delay();
     assertUnique(data.contractNo);
     const user = useAuthStore.getState().user;
-    return enrich(repos.contracts.insert({ ...normalize(data), createdById: user?.id ?? null, createdByName: user?.name ?? null }));
+    // Non-admin users can only create a contract whose no was assigned to them.
+    if (!isPrivileged(user)) {
+      const reserved = findActiveAssignment({ contractNo: data.contractNo });
+      if (!reserved || reserved.assignedTo !== user?.id) {
+        throw new ApiError('This contract no is not assigned to you. Select one of your assigned contract nos.', 403, 'contractNo');
+      }
+    }
+    const created = repos.contracts.insert({ ...normalize(data), createdById: user?.id ?? null, createdByName: user?.name ?? null });
+    linkAssignmentOnCreate(created);
+    return enrich(created);
   },
   async update(id, data) {
     assertCan('sales_contract', 'edit');
+    assertCanModifyContract(id);
     await delay();
     const current = repos.contracts.find(id);
     if (!current) throw new ApiError('Sales contract not found', 404);
@@ -64,13 +78,18 @@ export const contracts = {
         'totalQty',
       );
     }
-    return enrich(repos.contracts.update(id, next));
+    const saved = repos.contracts.update(id, next);
+    syncAssignmentContractNo(saved);
+    return enrich(saved);
   },
   async remove(id) {
     assertCan('sales_contract', 'delete');
+    assertCanModifyContract(id);
     await delay();
     if (findPi(id)) throw new ApiError('This contract has a PI. Delete the PI first.', 409);
     if (findShipment(id)) throw new ApiError('This contract is linked to a vessel/shipment. Remove it there first.', 409);
+    const c = repos.contracts.find(id);
     repos.contracts.remove(id);
+    if (c) releaseForContract(c);
   },
 };

@@ -6,17 +6,19 @@ import PageHeader from '@/components/PageHeader';
 import { SectionCard, DetailGrid, StatusChip } from '@/components/Common';
 import { FileList } from '@/components/FileUploader';
 import { FormSkeleton, ErrorState } from '@/components/States';
-import { shipmentHooks, piHooks } from '@/hooks/useApi';
+import { shipmentHooks, piHooks, useLookups } from '@/hooks/useApi';
 import { fmtDate, fmtQty, fmtMoney } from '@/utils/format';
 import { sumBy } from '@/utils/calc';
-import { labelOf, LOI_OPTIONS, DOC_ACCEPTANCE_OPTIONS } from '@/utils/constants';
+import { dischargeAgainstLabel, DOC_ACCEPTANCE_OPTIONS, withNomination } from '@/utils/constants';
 import Can from '@/components/Can';
+import { DocumentChecklistView } from './DocumentChecklist';
 
 export default function ShipmentViewPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { data: s, isLoading, isError, error, refetch } = shipmentHooks.useOne(id);
   const { data: pis = [] } = piHooks.useList();
+  const { data: lookups } = useLookups();
 
   if (isError) return <ErrorState error={error} onRetry={refetch} />;
   if (isLoading) return <FormSkeleton />;
@@ -32,7 +34,7 @@ export default function ShipmentViewPage() {
             <Can module="reports" action="view"><Button variant="outlined" startIcon={<AssessmentOutlinedIcon />} onClick={() => navigate(`/reports/vessels/${id}`)}>
               Vessel Report
             </Button></Can>
-            <Can module="shipment" action="edit"><Button variant="contained" startIcon={<EditOutlinedIcon />} onClick={() => navigate(`/shipments/${id}/edit`)}>
+            <Can module="shipment" action="edit" when={s.canModify}><Button variant="contained" startIcon={<EditOutlinedIcon />} onClick={() => navigate(`/shipments/${id}/edit`)}>
               Edit
             </Button></Can>
           </>
@@ -47,12 +49,15 @@ export default function ShipmentViewPage() {
               { label: 'Vessel Type', value: s.vesselType },
               { label: 'IMO No', value: s.imoNo },
               { label: 'Flag', value: s.flag },
+              { label: 'Shipper', value: s.shipper },
+              { label: 'Consignee', value: s.consignee },
+              { label: 'Notify Party', value: s.notifyParty },
               { label: 'Port of Registry', value: s.portOfRegistry },
               { label: 'Hold / Hatch', value: s.holdHatch },
               { label: 'Demurrage Rate', value: s.demurrageRate != null ? `${fmtMoney(s.demurrageRate, 'USD')} / day` : '—' },
               { label: 'Total BL Qty', value: fmtQty(s.totalBlQty) },
               { label: 'ETC', value: fmtDate(s.etc) },
-              { label: 'Shipping Date', value: fmtDate(s.spd) },
+              // { label: 'Shipping Date', value: fmtDate(s.spd) },
               { label: 'Sailing Date', value: fmtDate(s.sld) },
               { label: 'ETA', value: fmtDate(s.eta), emphasize: true },
             ]}
@@ -71,8 +76,8 @@ export default function ShipmentViewPage() {
                     { label: 'PoL', value: pi?.pol },
                     { label: 'PoD', value: pi?.pod },
                     { label: 'Total BL Qty', value: fmtQty(sumBy(c.spiDocs, 'blQty'), c.unit) },
-                    { label: 'LOI', value: `${labelOf(LOI_OPTIONS, c.loi)}${c.loiDate ? ` · ${fmtDate(c.loiDate)}` : ''}` },
-                    { label: 'Doc Payment Acceptance', value: `${labelOf(DOC_ACCEPTANCE_OPTIONS, c.docPaymentAcceptance)}${c.docPaymentDate ? ` · ${fmtDate(c.docPaymentDate)}` : ''}` },
+                    { label: 'Discharge Against', value: dischargeAgainstLabel(c) },
+                    // { label: 'Doc Payment Acceptance', value: `${labelOf(DOC_ACCEPTANCE_OPTIONS, c.docPaymentAcceptance)}${c.docPaymentDate ? ` · ${fmtDate(c.docPaymentDate)}` : ''}` },
                     { label: 'Duty Paid Qty', value: fmtQty(c.dutyPaidQty, c.unit) },
                     { label: 'Discharge Permission Qty', value: fmtQty(c.dischargePermissionQty, c.unit) },
                     c.remarks && { label: 'Remarks', value: c.remarks },
@@ -116,8 +121,8 @@ export default function ShipmentViewPage() {
           );
         })}
 
-        <SectionCard title="Vessel Nomination">
-          <FileList files={s.nominationFiles} />
+        <SectionCard title="Document Checklist">
+          <DocumentChecklistView master={withNomination(lookups?.shipmentDocuments)} documents={s.documents} />
         </SectionCard>
       </Stack>
     </>

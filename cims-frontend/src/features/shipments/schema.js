@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { reqStr, optStr, optNum, reqDate, optDate, fileList } from '@/components/form/zodHelpers';
 import { sumBy } from '@/utils/calc';
+import { statusText } from '@/utils/constants';
 
 const spiDoc = z.object({
   spiId: z.string(),
@@ -15,10 +16,11 @@ const spiDoc = z.object({
 const shipmentContract = z
   .object({
     contractId: reqStr('Contract'),
-    loi: z.enum(['PENDING', 'YES', 'NO']),
-    loiDate: optDate(),
-    docPaymentAcceptance: z.enum(['PENDING', 'ACCEPTED', 'PAID']),
-    docPaymentDate: optDate(),
+    loi: z.string(),
+    dischargeAgainst: z.enum(['', 'LOI', 'OBL']),
+    obl: z.string(),
+    // docPaymentAcceptance: z.enum(['PENDING', 'ACCEPTED', 'PAID']),
+    // docPaymentDate: optDate(),
     dutyPaidQty: optNum('Duty paid qty'),
     dischargePermissionQty: optNum('Discharge permission qty'),
     remarks: optStr(1000),
@@ -38,6 +40,9 @@ export const shipmentSchema = z
     vesselType: reqStr('Vessel type'),
     imoNo: z.string().trim().regex(/^\d{7}$/, 'IMO number must be exactly 7 digits'),
     flag: reqStr('Flag'),
+    shipper: optStr(100),
+    consignee: optStr(150),
+    notifyParty: optStr(150),
     portOfRegistry: reqStr('Port of registry'),
     holdHatch: optStr(30),
     demurrageRate: optNum('Demurrage rate'),
@@ -45,7 +50,9 @@ export const shipmentSchema = z
     eta: reqDate('Estimated arrival date'),
     etc: optDate(),
     sld: optDate(),
-    nominationFiles: fileList,
+    documents: z
+      .array(z.object({ docType: reqStr('Document'), files: fileList.refine((f) => f.length > 0, 'Upload the file for this document') }))
+      .default([]),
     contracts: z.array(shipmentContract).min(1, 'Add at least one contract to this vessel'),
   })
   .superRefine((v, ctx) => {
@@ -58,10 +65,11 @@ export const shipmentSchema = z
 
 export const emptyShipmentContract = () => ({
   contractId: '',
-  loi: 'PENDING',
-  loiDate: '',
-  docPaymentAcceptance: 'PENDING',
-  docPaymentDate: '',
+  loi: 'Pending',
+  dischargeAgainst: '',
+  obl: 'Pending',
+  // docPaymentAcceptance: 'PENDING',
+  // docPaymentDate: '',
   dutyPaidQty: '',
   dischargePermissionQty: '',
   remarks: '',
@@ -73,6 +81,9 @@ export const shipmentDefaults = {
   vesselType: '',
   imoNo: '',
   flag: '',
+  shipper: '',
+  consignee: '',
+  notifyParty: '',
   portOfRegistry: '',
   holdHatch: '',
   demurrageRate: '',
@@ -80,7 +91,6 @@ export const shipmentDefaults = {
   eta: '',
   etc: '',
   sld: '',
-  nominationFiles: [],
   contracts: [emptyShipmentContract()],
 };
 
@@ -102,6 +112,9 @@ export const toFormValues = (sh, pis) => ({
   vesselType: sh.vesselType,
   imoNo: sh.imoNo,
   flag: sh.flag,
+  shipper: sh.shipper ?? '',
+  consignee: sh.consignee ?? '',
+  notifyParty: sh.notifyParty ?? '',
   portOfRegistry: sh.portOfRegistry,
   holdHatch: sh.holdHatch ?? '',
   demurrageRate: s(sh.demurrageRate),
@@ -109,13 +122,14 @@ export const toFormValues = (sh, pis) => ({
   eta: sh.eta ?? '',
   etc: sh.etc ?? '',
   sld: sh.sld ?? '',
-  nominationFiles: sh.nominationFiles || [],
+  documents: sh.documents || [],
   contracts: sh.contracts.map((c) => ({
     contractId: c.contractId,
-    loi: c.loi || 'PENDING',
-    loiDate: c.loiDate ?? '',
-    docPaymentAcceptance: c.docPaymentAcceptance || 'PENDING',
-    docPaymentDate: c.docPaymentDate ?? '',
+    loi: statusText(c.loi) || 'Pending',
+    dischargeAgainst: c.dischargeAgainst ?? '',
+    obl: statusText(c.obl) || 'Pending',
+    // docPaymentAcceptance: c.docPaymentAcceptance || 'PENDING',
+    // docPaymentDate: c.docPaymentDate ?? '',
     dutyPaidQty: s(c.dutyPaidQty),
     dischargePermissionQty: s(c.dischargePermissionQty),
     remarks: c.remarks ?? '',

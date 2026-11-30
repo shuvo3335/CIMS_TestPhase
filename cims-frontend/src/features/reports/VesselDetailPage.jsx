@@ -9,7 +9,7 @@ import { FormSkeleton, ErrorState } from '@/components/States';
 import { useVesselDetail, shipmentHooks } from '@/hooks/useApi';
 import { fmtDate, fmtQty, fmtMoney, fmtDateRange } from '@/utils/format';
 import { sumBy } from '@/utils/calc';
-import { labelOf, LOI_OPTIONS, DOC_ACCEPTANCE_OPTIONS } from '@/utils/constants';
+import { dischargeAgainstLabel, DOC_ACCEPTANCE_OPTIONS } from '@/utils/constants';
 
 const PAGE_STYLE = `
   @page { size: A4 landscape; margin: 12mm 10mm 14mm;
@@ -158,6 +158,9 @@ function PrintableReport({ data }) {
               <InfoRow label="Vessel Type" value={s.vesselType} />
               <InfoRow label="IMO No" value={s.imoNo} />
               <InfoRow label="Flag" value={s.flag} />
+              <InfoRow label="Shipper" value={s.shipper} />
+              <InfoRow label="Consignee" value={s.consignee} />
+              <InfoRow label="Notify Party" value={s.notifyParty} />
               <InfoRow label="Port of Registry" value={s.portOfRegistry} />
               <InfoRow label="Hold / Hatch" value={s.holdHatch} />
               <InfoRow label="Demurrage Rate" value={s.demurrageRate != null ? `${fmtMoney(s.demurrageRate, 'USD')}/day` : null} />
@@ -186,7 +189,7 @@ function PrintableReport({ data }) {
         <Table size="small">
           <TableHead>
             <TableRow>
-              {['Contract No', 'Commodity', 'Shipment Date Range', 'Contract Qty', 'BL Qty', 'LC Done Qty', 'LC Pending Qty', 'LOI', 'Doc Payment Acceptance', 'Duty Paid Qty', 'Discharge Permission Qty', 'Remarks'].map((h) => (
+              {['Contract No', 'Commodity', 'Shipment Date Range', 'Contract Qty', 'BL Qty', 'LC Done Qty', 'LC Pending Qty', 'Discharge Against', 'Doc Payment Acceptance', 'Duty Paid Qty', 'Discharge Permission Qty', 'Remarks'].map((h) => (
                 <TableCell key={h} align={/Qty/.test(h) ? 'right' : 'left'}>
                   {h}
                 </TableCell>
@@ -203,8 +206,8 @@ function PrintableReport({ data }) {
                 <TableCell align="right">{fmtQty(r.blQty)}</TableCell>
                 <TableCell align="right">{fmtQty(r.lcDoneQty)}</TableCell>
                 <TableCell align="right">{fmtQty(r.lcPendingQty)}</TableCell>
-                <TableCell>{labelOf(LOI_OPTIONS, r.loi)}{r.loiDate ? ` (${fmtDate(r.loiDate)})` : ''}</TableCell>
-                <TableCell>{labelOf(DOC_ACCEPTANCE_OPTIONS, r.docPaymentAcceptance)}{r.docPaymentDate ? ` (${fmtDate(r.docPaymentDate)})` : ''}</TableCell>
+                <TableCell>{dischargeAgainstLabel(r)}</TableCell>
+                {/* <TableCell>{labelOf(DOC_ACCEPTANCE_OPTIONS, r.docPaymentAcceptance)}{r.docPaymentDate ? ` (${fmtDate(r.docPaymentDate)})` : ''}</TableCell> */}
                 <TableCell align="right">{fmtQty(r.dutyPaidQty)}</TableCell>
                 <TableCell align="right">{fmtQty(r.dischargePermissionQty)}</TableCell>
                 <TableCell>{r.remarks || '—'}</TableCell>
