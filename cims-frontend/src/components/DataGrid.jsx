@@ -193,6 +193,26 @@ export const dateCol = (field, headerName, extra = {}) => ({
   ...extra,
 });
 
+export const dateTimeCol = (field, headerName) =>
+  dateCol(field, headerName, {
+    minWidth: 160,
+    valueFormatter: (p) => {
+      if (!p.value) return '—';
+      const d = new Date(p.value);
+      return Number.isNaN(d)
+        ? '—'
+        : d.toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
+    },
+  });
+
+/** Created By / Created At / Updated By / Updated At, appended to every main list. */
+export const auditCols = () => [
+  { field: 'createdByName', headerName: 'Created By', minWidth: 150, valueFormatter: (p) => p.value || '—' },
+  dateTimeCol('createdAt', 'Created At'),
+  { field: 'updatedByName', headerName: 'Updated By', minWidth: 150, valueFormatter: (p) => p.value || '—' },
+  dateTimeCol('updatedAt', 'Updated At'),
+];
+
 export function GridCellText({ children }) {
   return <Typography variant="body2" component="span">{children}</Typography>;
 }

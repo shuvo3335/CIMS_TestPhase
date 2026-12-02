@@ -18,7 +18,7 @@ import { EmptyState, ErrorState } from '@/components/States';
 import { useConfirm } from '@/components/ConfirmProvider';
 import { lcHooks, contractHooks, piHooks } from '@/hooks/useApi';
 import { latestLcValue, lcStatus, toNum, round2 } from '@/utils/calc';
-import { fmtDate, fmtQty, fmtMoney } from '@/utils/format';
+import { fmtDate, fmtDateTime, fmtQty, fmtMoney } from '@/utils/format';
 import { labelOf, LC_TYPES } from '@/utils/constants';
 import Can from '@/components/Can';
 
@@ -217,6 +217,10 @@ export default function LCListPage() {
                                       <TableCell>Insurance Cover Note</TableCell>
                                       <TableCell>Insurance Company</TableCell>
                                       <TableCell>Status</TableCell>
+                                      <TableCell>Created By</TableCell>
+                                      <TableCell>Created At</TableCell>
+                                      <TableCell>Updated By</TableCell>
+                                      <TableCell>Updated At</TableCell>
                                       <TableCell align="right">Actions</TableCell>
                                     </TableRow>
                                   </TableHead>
@@ -237,6 +241,10 @@ export default function LCListPage() {
                                         <TableCell>{l.insuranceCoverNoteNo}</TableCell>
                                         <TableCell>{l.insuranceCompany || '—'}</TableCell>
                                         <TableCell><StatusChip value={l.status} label={STATUS_LABEL[l.status]} /></TableCell>
+                                        <TableCell sx={{ whiteSpace: 'nowrap' }}>{l.createdByName || '—'}</TableCell>
+                                        <TableCell sx={{ whiteSpace: 'nowrap' }}>{fmtDateTime(l.createdAt)}</TableCell>
+                                        <TableCell sx={{ whiteSpace: 'nowrap' }}>{l.updatedByName || '—'}</TableCell>
+                                        <TableCell sx={{ whiteSpace: 'nowrap' }}>{fmtDateTime(l.updatedAt)}</TableCell>
                                         <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
                                           <Tooltip title="View"><IconButton size="small" onClick={() => navigate(`/lc/${l.id}`)}><VisibilityOutlinedIcon fontSize="small" /></IconButton></Tooltip>
                                           <Can module="lc" action="edit" when={l.canModify}><Tooltip title="Edit"><IconButton size="small" onClick={() => navigate(`/lc/${l.id}/edit`)}><EditOutlinedIcon fontSize="small" /></IconButton></Tooltip></Can>

@@ -17,7 +17,7 @@ import { StatusChip } from '@/components/Common';
 import { EmptyState, ErrorState } from '@/components/States';
 import { useConfirm } from '@/components/ConfirmProvider';
 import { piHooks } from '@/hooks/useApi';
-import { fmtDate, fmtQty, fmtMoney } from '@/utils/format';
+import { fmtDate, fmtDateTime, fmtQty, fmtMoney } from '@/utils/format';
 import Can from '@/components/Can';
 
 /** One row per sales contract (with its PI); expand to see every SPI with all its details. */
@@ -114,6 +114,10 @@ export default function PIListPage() {
                   <TableCell align="center">SPIs</TableCell>
                   <TableCell align="center">Total SPI Amount</TableCell>
                   <TableCell align="center">LCs Opened</TableCell>
+                  <TableCell>Created By</TableCell>
+                  <TableCell>Created At</TableCell>
+                  <TableCell>Updated By</TableCell>
+                  <TableCell>Updated At</TableCell>
                   <TableCell align="center">Actions</TableCell>
                 </TableRow>
               </TableHead>
@@ -146,6 +150,10 @@ export default function PIListPage() {
                             </Typography>
                           )}
                         </TableCell>
+                        <TableCell sx={{ whiteSpace: 'nowrap' }}>{pi.createdByName || '—'}</TableCell>
+                        <TableCell sx={{ whiteSpace: 'nowrap' }}>{fmtDateTime(pi.createdAt)}</TableCell>
+                        <TableCell sx={{ whiteSpace: 'nowrap' }}>{pi.updatedByName || '—'}</TableCell>
+                        <TableCell sx={{ whiteSpace: 'nowrap' }}>{fmtDateTime(pi.updatedAt)}</TableCell>
                         <TableCell align="right" sx={{ whiteSpace: 'nowrap' }} onClick={(e) => e.stopPropagation()}>
                           <Tooltip title="View PI"><IconButton size="small" onClick={() => navigate(`/pi/${pi.id}`)}><VisibilityOutlinedIcon fontSize="small" /></IconButton></Tooltip>
                           <Can module="pi" action="edit" when={pi.canModify}><Tooltip title="Edit PI"><IconButton size="small" onClick={() => navigate(`/pi/${pi.id}/edit`)}><EditOutlinedIcon fontSize="small" /></IconButton></Tooltip></Can>
@@ -153,7 +161,7 @@ export default function PIListPage() {
                         </TableCell>
                       </TableRow>
                       <TableRow>
-                        <TableCell colSpan={12} sx={{ py: 0, borderBottom: isOpen ? undefined : 0 }}>
+                        <TableCell colSpan={16}sx={{ py: 0, borderBottom: isOpen ? undefined : 0 }}>
                           <Collapse in={isOpen} timeout="auto" unmountOnExit>
                             <Box sx={{ py: 1.5 }}>
                               <TableContainer>

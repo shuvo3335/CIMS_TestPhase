@@ -22,6 +22,12 @@ export function fmtDate(value) {
   return d.isValid() ? d.format(DATE_FMT) : '—';
 }
 
+export function fmtDateTime(value) {
+  if (!value) return '—';
+  const d = dayjs(value);
+  return d.isValid() ? d.format(`${DATE_FMT} HH:mm`) : '—';
+}
+
 export function fmtDateRange(from, to) {
   if (!from && !to) return '—';
   return `${fmtDate(from)} → ${fmtDate(to)}`;

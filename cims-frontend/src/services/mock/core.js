@@ -16,6 +16,12 @@ export const delay = (ms = 250) => new Promise((r) => setTimeout(r, ms + Math.ra
 
 const clone = (v) => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
 
+/** Signed-in user, used to stamp created/updated-by on every row (the real backend does this from the session). */
+const actor = () => {
+  const u = useAuthStore.getState().user;
+  return { id: u?.id ?? null, name: u?.name ?? null };
+};
+
 /** Generic CRUD repository over a localStorage collection. */
 export function createRepository(key, idPrefix) {
   const all = () => readJSON(key, []);
@@ -27,7 +33,17 @@ export function createRepository(key, idPrefix) {
     filter: (fn) => clone(all().filter(fn)),
     insert(data) {
       const now = new Date().toISOString();
-      const row = { ...data, id: data.id || uid(idPrefix), createdAt: now, updatedAt: now };
+      const a = actor();
+      const row = {
+        ...data,
+        id: data.id || uid(idPrefix),
+        createdAt: now,
+        updatedAt: now,
+        createdById: a.id,
+        createdByName: a.name,
+        updatedById: a.id,
+        updatedByName: a.name,
+      };
       save([...all(), row]);
       return clone(row);
     },
@@ -35,7 +51,20 @@ export function createRepository(key, idPrefix) {
       const rows = all();
       const idx = rows.findIndex((r) => r.id === id);
       if (idx < 0) throw new ApiError('Record not found', 404);
-      rows[idx] = { ...rows[idx], ...data, id, updatedAt: new Date().toISOString() };
+      const prev = rows[idx];
+      const a = actor();
+      rows[idx] = {
+        ...prev,
+        ...data,
+        id,
+        // Creation stamp is immutable; the update stamp always reflects this save.
+        createdAt: prev.createdAt,
+        createdById: prev.createdById ?? null,
+        createdByName: prev.createdByName ?? null,
+        updatedAt: new Date().toISOString(),
+        updatedById: a.id,
+        updatedByName: a.name,
+      };
       save(rows);
       return clone(rows[idx]);
     },

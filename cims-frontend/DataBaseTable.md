@@ -68,14 +68,15 @@ Deliberate exceptions:
 | `updated_at` | TIMESTAMPTZ NOT NULL | `now()` | Set by trigger on every update. |
 | `created_by` | BIGINT NULL, FK `users.id` | none | Set by the backend. NULL for seed rows. |
 | `updated_by` | BIGINT NULL, FK `users.id` | none | Set by the backend. |
+| `deleted_by` | BIGINT NULL, FK `users.id` | none | Soft delete tables only. Set with `deleted_at` by the backend. **Database only**: no screen shows it. |
 
-Both user FKs are `ON DELETE RESTRICT ON UPDATE RESTRICT`: users are soft deleted, so their history stays.
+All user FKs are `ON DELETE RESTRICT ON UPDATE RESTRICT`: users are soft deleted, so their history stays.
 
 In the column tables below, **"+ std"** means these four columns.
 
 | Table group | Standard columns | Soft delete |
 |---|---|---|
-| `users`, `sales_contracts`, `proforma_invoices`, `spis`, `letters_of_credit`, `shipments`, `shipment_contracts`, `bl_ci_records`, `files` | all four | `deleted_at` |
+| `users`, `sales_contracts`, `proforma_invoices`, `spis`, `letters_of_credit`, `shipments`, `shipment_contracts`, `bl_ci_records`, `files` | all four | `deleted_at` + `deleted_by` |
 | Master data | all four | `is_active` |
 | `contract_assignments` | all four | `status = 'released'` |
 | `lc_amendments`, `shipment_documents` | all four | none (removed with the form) |
@@ -217,6 +218,7 @@ An ENUM value can be added later with `ALTER TYPE ... ADD VALUE`. Removing one i
 | is_active | BOOLEAN | | No | `TRUE` | | FALSE = cannot sign in |
 | last_login_at | TIMESTAMPTZ | | Yes | | | |
 | deleted_at | TIMESTAMPTZ | | Yes | | | Soft delete |
+| deleted_by | BIGINT | FK | Yes | | | Who soft deleted it (database only, not shown in lists) |
 | + std | | | | | | |
 
 **Foreign keys:** `role_id` → `roles.id`, delete RESTRICT, update RESTRICT (a used role cannot be removed).
@@ -412,6 +414,7 @@ Columns of each:
 | shipment_to | DATE | | No | | | >= `shipment_from` |
 | remarks | VARCHAR(1000) | | Yes | | | |
 | deleted_at | TIMESTAMPTZ | | Yes | | | Soft delete |
+| deleted_by | BIGINT | FK | Yes | | | Who soft deleted it (database only, not shown in lists) |
 | + std | | | | | | `created_by` = "Created By" in reports |
 
 **Foreign keys:** `buyer_id` → `buyers`, `seller_id` → `sellers`, `incoterm_id` → `incoterms`, `unit_id` → `units`, `currency_id` → `currencies`. All delete RESTRICT (master data in use), update RESTRICT.
@@ -483,6 +486,7 @@ The frontend field `transferredTo` is not stored: after a transfer it equals `as
 | loading_port_id | BIGINT | FK | No | | | |
 | discharge_port_id | BIGINT | FK | No | | | |
 | deleted_at | TIMESTAMPTZ | | Yes | | | Soft delete |
+| deleted_by | BIGINT | FK | Yes | | | Who soft deleted it (database only, not shown in lists) |
 | + std | | | | | | |
 
 **Foreign keys:** `contract_id` → `sales_contracts` (a contract with a PI cannot be deleted); both port columns → `ports`. Delete RESTRICT, update RESTRICT.
@@ -499,6 +503,7 @@ The frontend field `transferredTo` is not stored: after a transfer it equals `as
 | spi_no | VARCHAR(60) | | No | | Yes, **all contracts** (not deleted, ignore case) | Not blank |
 | qty | NUMERIC(18,3) | | No | | | > 0 |
 | deleted_at | TIMESTAMPTZ | | Yes | | | Soft delete |
+| deleted_by | BIGINT | FK | Yes | | | Who soft deleted it (database only, not shown in lists) |
 | + std | | | | | | |
 
 **Foreign keys:** `pi_id` → `proforma_invoices`, delete CASCADE (an SPI is part of its PI; an LC still blocks it), update RESTRICT.
@@ -526,6 +531,7 @@ The frontend field `transferredTo` is not stored: after a transfer it equals `as
 | insurance_cover_note_no | VARCHAR(60) | | No | | | Not blank |
 | insurance_company_id | BIGINT | FK | No | | | |
 | deleted_at | TIMESTAMPTZ | | Yes | | | Soft delete; blocked if BL/CI data exists |
+| deleted_by | BIGINT | FK | Yes | | | Who soft deleted it (database only, not shown in lists) |
 | + std | | | | | | |
 
 **Foreign keys:** `spi_id` → `spis` (an SPI with an LC cannot be removed); `bank_id` → `banks`; `insurance_company_id` → `insurance_companies`. Delete RESTRICT, update RESTRICT.
@@ -589,6 +595,7 @@ The frontend field `transferredTo` is not stored: after a transfer it equals `as
 | sailing_date | DATE | | Yes | | | |
 | shipping_date | DATE | | Yes | | | Hidden field |
 | deleted_at | TIMESTAMPTZ | | Yes | | | Soft delete |
+| deleted_by | BIGINT | FK | Yes | | | Who soft deleted it (database only, not shown in lists) |
 | + std | | | | | | |
 
 **Foreign keys:** `vessel_type_id` → `vessel_types`; `vessel_status_id` → `vessel_statuses`. Delete RESTRICT, update RESTRICT.
@@ -612,6 +619,7 @@ The frontend field `transferredTo` is not stored: after a transfer it equals `as
 | doc_payment_acceptance | `payment_acceptance_status` | | Yes | | | Hidden field |
 | doc_payment_date | DATE | | Yes | | | Hidden field |
 | deleted_at | TIMESTAMPTZ | | Yes | | | Set when removed from the shipment |
+| deleted_by | BIGINT | FK | Yes | | | Who soft deleted it (database only, not shown in lists) |
 | + std | | | | | | |
 
 **Foreign keys:** `shipment_id` → `shipments`, delete CASCADE; `contract_id` → `sales_contracts`, delete RESTRICT (shipped contract); both status columns → `discharge_statuses`, RESTRICT. Update RESTRICT.
@@ -632,6 +640,7 @@ The frontend field `transferredTo` is not stored: after a transfer it equals `as
 | ci_date | DATE | | Yes | | | |
 | ci_amount | NUMERIC(18,2) | | Yes | | | >= 0; `bl_qty × PI unit price` at save time |
 | deleted_at | TIMESTAMPTZ | | Yes | | | Soft delete |
+| deleted_by | BIGINT | FK | Yes | | | Who soft deleted it (database only, not shown in lists) |
 | + std | | | | | | |
 
 Save empty form fields as `NULL`, not as empty text.
@@ -667,6 +676,7 @@ Save empty form fields as `NULL`, not as empty text.
 | mime_type | VARCHAR(150) | | Yes | | | |
 | size_bytes | BIGINT | | No | | | 0 to 20 MB |
 | deleted_at | TIMESTAMPTZ | | Yes | | | Soft delete |
+| deleted_by | BIGINT | FK | Yes | | | Who soft deleted it (database only, not shown in lists) |
 | + std | | | | | | `created_at` = uploaded time, `created_by` = uploader |
 
 **Foreign keys:** only `created_by`, `updated_by`. **Indexes:** unique `storage_path`.

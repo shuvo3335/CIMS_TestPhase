@@ -60,7 +60,7 @@ export const contracts = {
         throw new ApiError('This contract no is not assigned to you. Select one of your assigned contract nos.', 403, 'contractNo');
       }
     }
-    const created = repos.contracts.insert({ ...normalize(data), createdById: user?.id ?? null, createdByName: user?.name ?? null });
+    const created = repos.contracts.insert(normalize(data));
     linkAssignmentOnCreate(created);
     return enrich(created);
   },

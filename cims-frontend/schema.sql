@@ -53,6 +53,7 @@ CREATE TABLE users (
     created_by     BIGINT       REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     updated_by     BIGINT       REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     deleted_at     TIMESTAMPTZ,
+    deleted_by     BIGINT REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT ck_users_username CHECK (username ~ '^[A-Za-z0-9._-]{3,}$'),
     CONSTRAINT ck_users_full_name CHECK (char_length(btrim(full_name)) >= 2),
     CONSTRAINT ck_users_password CHECK (char_length(password) >= 6)
@@ -300,6 +301,7 @@ CREATE TABLE files (
     created_by     BIGINT       REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     updated_by     BIGINT       REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     deleted_at     TIMESTAMPTZ,
+    deleted_by     BIGINT REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT uq_files_storage_path UNIQUE (storage_path),
     CONSTRAINT ck_files_size CHECK (size_bytes >= 0 AND size_bytes <= 20971520),
     CONSTRAINT ck_files_extension CHECK (lower(original_name) ~ '\.(pdf|jpg|jpeg|png|doc|docx|xls|xlsx)$')
@@ -334,6 +336,7 @@ CREATE TABLE sales_contracts (
     created_by         BIGINT          REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     updated_by         BIGINT          REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     deleted_at         TIMESTAMPTZ,
+    deleted_by         BIGINT REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT ck_sales_contracts_contract_no CHECK (btrim(contract_no) <> ''),
     CONSTRAINT ck_sales_contracts_tolerance CHECK (tolerance_pct >= 0 AND tolerance_pct <= 100),
     CONSTRAINT ck_sales_contracts_total_qty CHECK (total_qty > 0),
@@ -414,6 +417,7 @@ CREATE TABLE proforma_invoices (
     created_by         BIGINT        REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     updated_by         BIGINT        REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     deleted_at         TIMESTAMPTZ,
+    deleted_by         BIGINT REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT ck_proforma_invoices_pi_no CHECK (btrim(pi_no) <> ''),
     CONSTRAINT ck_proforma_invoices_validity CHECK (pi_validity >= pi_date),
     CONSTRAINT ck_proforma_invoices_unit_price CHECK (unit_price > 0)
@@ -437,6 +441,7 @@ CREATE TABLE spis (
     created_by  BIGINT        REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     updated_by  BIGINT        REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     deleted_at  TIMESTAMPTZ,
+    deleted_by  BIGINT REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT ck_spis_seq_no CHECK (seq_no > 0),
     CONSTRAINT ck_spis_spi_no CHECK (btrim(spi_no) <> ''),
     CONSTRAINT ck_spis_qty CHECK (qty > 0)
@@ -467,6 +472,7 @@ CREATE TABLE letters_of_credit (
     created_by               BIGINT        REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     updated_by               BIGINT        REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     deleted_at               TIMESTAMPTZ,
+    deleted_by               BIGINT REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT ck_letters_of_credit_lc_no CHECK (btrim(lc_no) <> ''),
     CONSTRAINT ck_letters_of_credit_duration CHECK (payment_duration_days IS NULL OR payment_duration_days >= 0),
     CONSTRAINT ck_letters_of_credit_upas CHECK (
@@ -541,6 +547,7 @@ CREATE TABLE shipments (
     created_by        BIGINT        REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     updated_by        BIGINT        REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     deleted_at        TIMESTAMPTZ,
+    deleted_by        BIGINT REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT ck_shipments_vessel_name CHECK (btrim(vessel_name) <> ''),
     CONSTRAINT ck_shipments_imo_no CHECK (imo_no ~ '^[0-9]{7}$'),
     CONSTRAINT ck_shipments_demurrage CHECK (demurrage_rate IS NULL OR demurrage_rate >= 0)
@@ -573,6 +580,7 @@ CREATE TABLE shipment_contracts (
     created_by               BIGINT        REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     updated_by               BIGINT        REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     deleted_at               TIMESTAMPTZ,
+    deleted_by               BIGINT REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT ck_shipment_contracts_duty_qty CHECK (duty_paid_qty IS NULL OR duty_paid_qty >= 0),
     CONSTRAINT ck_shipment_contracts_permission_qty CHECK (discharge_permission_qty IS NULL OR discharge_permission_qty >= 0),
     CONSTRAINT ck_shipment_contracts_import_permit_qty CHECK (import_permit_qty IS NULL OR import_permit_qty >= 0)
@@ -600,6 +608,7 @@ CREATE TABLE bl_ci_records (
     created_by            BIGINT        REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     updated_by            BIGINT        REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     deleted_at            TIMESTAMPTZ,
+    deleted_by            BIGINT REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT ck_bl_ci_records_bl_no CHECK (bl_no IS NULL OR btrim(bl_no) <> ''),
     CONSTRAINT ck_bl_ci_records_ci_no CHECK (ci_no IS NULL OR btrim(ci_no) <> ''),
     CONSTRAINT ck_bl_ci_records_bl_qty CHECK (bl_qty IS NULL OR bl_qty >= 0),
@@ -752,7 +761,7 @@ CREATE TRIGGER trg_shipment_contracts_defaults
 CREATE FUNCTION proforma_invoices_cascade_soft_delete() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
-    UPDATE spis SET deleted_at = NEW.deleted_at, updated_by = NEW.updated_by
+    UPDATE spis SET deleted_at = NEW.deleted_at, deleted_by = NEW.deleted_by, updated_by = NEW.updated_by
     WHERE pi_id = NEW.id AND deleted_at IS NULL;
     RETURN NULL;
 END;
@@ -766,7 +775,7 @@ CREATE TRIGGER trg_proforma_invoices_soft_delete
 CREATE FUNCTION shipments_cascade_soft_delete() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
-    UPDATE shipment_contracts SET deleted_at = NEW.deleted_at, updated_by = NEW.updated_by
+    UPDATE shipment_contracts SET deleted_at = NEW.deleted_at, deleted_by = NEW.deleted_by, updated_by = NEW.updated_by
     WHERE shipment_id = NEW.id AND deleted_at IS NULL;
     RETURN NULL;
 END;
@@ -780,7 +789,7 @@ CREATE TRIGGER trg_shipments_soft_delete
 CREATE FUNCTION shipment_contracts_cascade_soft_delete() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
-    UPDATE bl_ci_records SET deleted_at = NEW.deleted_at, updated_by = NEW.updated_by
+    UPDATE bl_ci_records SET deleted_at = NEW.deleted_at, deleted_by = NEW.deleted_by, updated_by = NEW.updated_by
     WHERE shipment_contract_id = NEW.id AND deleted_at IS NULL;
     RETURN NULL;
 END;

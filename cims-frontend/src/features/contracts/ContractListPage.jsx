@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Button } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import PageHeader from '@/components/PageHeader';
-import DataGrid, { numCol, dateCol } from '@/components/DataGrid';
+import DataGrid, { numCol, dateCol, auditCols } from '@/components/DataGrid';
 import { StatusChip } from '@/components/Common';
 import { contractHooks } from '@/hooks/useApi';
 import { packagingText } from '@/utils/constants';
@@ -39,6 +39,7 @@ export default function ContractListPage() {
       { field: 'piNo', headerName: 'PI No', valueFormatter: (p) => p.value || 'Not opened' },
       { field: 'vesselName', headerName: 'Vessel', valueFormatter: (p) => p.value || '—' },
       { field: 'status', headerName: 'Status', maxWidth: 130, cellRenderer: (p) => <StatusChip value={p.value} label={p.value === 'ACTIVE' ? 'Active' : 'Closed'} /> },
+      ...auditCols(),
     ],
     [],
   );

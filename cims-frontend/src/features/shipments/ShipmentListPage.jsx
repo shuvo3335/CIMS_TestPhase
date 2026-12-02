@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Button } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import PageHeader from '@/components/PageHeader';
-import DataGrid, { numCol, dateCol } from '@/components/DataGrid';
+import DataGrid, { numCol, dateCol, auditCols } from '@/components/DataGrid';
 import { StatusChip } from '@/components/Common';
 import { shipmentHooks } from '@/hooks/useApi';
 import Can from '@/components/Can';
@@ -36,6 +36,7 @@ export default function ShipmentListPage() {
       numCol('totalBlQty', 'Total BL Qty'),
       numCol('totalImportPermitQty', 'Import Permit Qty', { minWidth: 160 }),
       numCol('demurrageRate', 'Demurrage Rate'),
+      ...auditCols(),
     ],
     [],
   );
