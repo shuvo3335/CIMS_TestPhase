@@ -9,7 +9,7 @@ import { RHFFileUploader } from '@/components/FileUploader';
 import { FormGrid, Span } from '@/components/Common';
 import { ordinal, fmtMoney } from '@/utils/format';
 
-/** LC amendment history (1st, 2nd, …). Each amendment needs its own file. */
+/** LC amendment history (1st, 2nd, …). Amendment file is optional. */
 export default function AmendmentSection({ lcIndex, currency }) {
   const { control } = useFormContext();
   const base = `lcs.${lcIndex}.amendments`;

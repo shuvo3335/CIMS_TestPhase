@@ -9,7 +9,7 @@ const amendment = z.object({
   newExpiryDate: optDate(),
   charge: optNum('Amendment charge'),
   remarks: optStr(500),
-  files: fileList.refine((f) => f.length > 0, 'Upload the LC amendment file'),
+  files: fileList,
 });
 
 const lcItem = z

@@ -50,7 +50,7 @@ function validate(data, exceptId) {
     const tol = toNum(c?.tolerance);
     (sc.spiDocs || []).forEach((d) => {
       const spi = pi?.spis?.find((x) => x.id === d.spiId);
-      if (!spi || !repos.lcs.filter((l) => l.spiId === spi.id).length) return;
+      if (!spi) return;
       const max = maxWithTolerance(spi.qty, tol);
       if (toNum(d.blQty) > max) {
         throw new ApiError(`${c?.contractNo}: BL qty for SPI ${spi.spiNo} exceeds SPI qty + ${tol}% tolerance (max ${max})`);
@@ -63,11 +63,7 @@ function validate(data, exceptId) {
   });
 }
 
-/** BL / CI can only be recorded against SPIs whose LC is open; anything sent for a pending-LC SPI is dropped. */
-const blankDoc = (spiId) => ({ spiId, blNo: '', blDate: null, blQty: null, ciNo: '', ciDate: null, ciAmount: null });
-
 const normalize = (data) => {
-  const openedSpiIds = new Set(repos.lcs.all().map((l) => l.spiId));
   return {
   ...data,
   nominationFiles: [], // merged into the document checklist
@@ -86,7 +82,7 @@ const normalize = (data) => {
       sc.dischargePermissionQty === '' || sc.dischargePermissionQty == null ? null : toNum(sc.dischargePermissionQty),
     importPermitQty: sc.importPermitQty === '' || sc.importPermitQty == null ? null : toNum(sc.importPermitQty),
     remarks: sc.remarks || '',
-    spiDocs: (sc.spiDocs || []).map((d) => (!openedSpiIds.has(d.spiId) ? blankDoc(d.spiId) : {
+    spiDocs: (sc.spiDocs || []).map((d) => ({
       spiId: d.spiId,
       blNo: d.blNo || '',
       blDate: d.blDate || null,

@@ -52,9 +52,6 @@ function validateLc(header, item, exceptId) {
   if (toNum(item.amount) > maxAmount) {
     throw new ApiError(`LC ${item.lcNo}: amount (${fmtQty(item.amount)}) exceeds SPI ${spi.spiNo} amount (${fmtQty(spi.amount)}) + ${tol}% tolerance (max ${fmtQty(maxAmount)})`);
   }
-  (item.amendments || []).forEach((a, i) => {
-    if (!a.files?.length) throw new ApiError(`LC ${item.lcNo}: amendment #${i + 1} requires an amendment file`);
-  });
   return { pi, spi };
 }
 
