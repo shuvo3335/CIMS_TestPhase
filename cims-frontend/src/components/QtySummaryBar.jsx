@@ -7,6 +7,9 @@ import { fmtQty } from '@/utils/format';
 export default function QtySummaryBar({ contractQty, allocated, unit, tolerancePct = 0, ok, label = 'SPI total' }) {
   const remaining = (Number(contractQty) || 0) - (Number(allocated) || 0);
   const pct = contractQty ? Math.min(100, (allocated / contractQty) * 100) : 0;
+  const tol = Number(tolerancePct) || 0;
+  const maxQty = (Number(contractQty) || 0) * (1 + tol / 100);
+  const remainingMax = maxQty - (Number(allocated) || 0);
   const color = ok ? 'success' : remaining < 0 ? 'error' : 'warning';
 
   return (
@@ -30,7 +33,13 @@ export default function QtySummaryBar({ contractQty, allocated, unit, toleranceP
         <Metric label="Contract qty" value={fmtQty(contractQty, unit)} />
         <Metric label={label} value={fmtQty(allocated, unit)} />
         <Metric label="Remaining" value={fmtQty(remaining, unit)} color={`${color}.main`} />
-        {tolerancePct > 0 && <Metric label="Tolerance" value={`±${tolerancePct}%`} />}
+        {tol > 0 && (
+          <>
+            <Metric label="Tolerance" value={`±${tol}%`} />
+            <Metric label="Max qty (with tolerance)" value={fmtQty(maxQty, unit)} />
+            <Metric label="Remaining to max" value={fmtQty(Math.max(0, remainingMax), unit)} color={remainingMax < 0 ? 'error.main' : undefined} />
+          </>
+        )}
       </Stack>
       <LinearProgress variant="determinate" value={pct} color={color} sx={{ mt: 1.5, height: 6, borderRadius: 3 }} />
     </Box>
