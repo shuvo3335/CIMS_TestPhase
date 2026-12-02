@@ -20,6 +20,7 @@ import { RHFFileUploader } from '@/components/FileUploader';
 import { FormSkeleton, ErrorState, EmptyState } from '@/components/States';
 import { contractHooks, piHooks, shipmentHooks, useLookups } from '@/hooks/useApi';
 import { useSubmit } from '@/hooks/useSubmit';
+import { useCreatePort } from '@/hooks/useCreatePort';
 import { useUnsavedChanges } from '@/hooks/useUnsavedChanges';
 import { fmtQty, fmtMoney, fmtDateRange } from '@/utils/format';
 import { sumBy, toNum, calcSpiAmount, maxWithTolerance } from '@/utils/calc';
@@ -45,6 +46,7 @@ export default function ShipmentFormPage() {
   const { data: contracts = [], isLoading: l1 } = contractHooks.useList();
   const { data: pis = [], isLoading: l2 } = piHooks.useList();
   const { data: lookups } = useLookups();
+  const addPort = useCreatePort();
   const existing = shipmentHooks.useOne(id);
   const create = shipmentHooks.useCreate();
   const update = shipmentHooks.useUpdate();
@@ -132,6 +134,7 @@ export default function ShipmentFormPage() {
                 <RHFText name="consignee" label="Consignee" />
                 <RHFText name="notifyParty" label="Notify Party" />
                 <RHFText name="portOfRegistry" label="Port of Registry" />
+                <RHFAutocomplete name="loadPort" label="Load Port" options={lookups?.ports ?? []} onCreate={addPort} helperText="Not listed? Type the port name and choose “Add”." />
                 <RHFText name="holdHatch" label="Hold / Hatch" placeholder="e.g. 5/5" />
                 <RHFText name="demurrageRate" label="Demurrage Rate" type="number" endAdornment="USD/day" />
                 <RHFText name="status" label="Vessel Status" options={lookups?.vesselStatuses ?? []} required />
@@ -410,6 +413,7 @@ function ContractBlock({ index, contracts, pis, usedElsewhere, onRemove }) {
                 <RHFText name={`${base}.docPaymentDate`} label="Acceptance Date" type="date" /> */}
                 <RHFText name={`${base}.dutyPaidQty`} label="Duty Paid Qty" type="number" endAdornment={contract.unit} helperText={`Max ${fmtQty(blTotal)} (total BL qty)`} />
                 <RHFText name={`${base}.dischargePermissionQty`} label="Discharge Permission Qty" type="number" endAdornment={contract.unit} />
+                <RHFText name={`${base}.importPermitQty`} label="Import Permit Qty" type="number" endAdornment={contract.unit} />
                 <Span cols={2}>
                   <RHFText name={`${base}.remarks`} label="Remarks" />
                 </Span>

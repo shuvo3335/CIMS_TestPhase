@@ -1,9 +1,13 @@
 import { z } from 'zod';
-import { reqStr, optStr, reqNum, optNum, reqDate, fileList } from '@/components/form/zodHelpers';
+import { reqStr, optStr, reqNum, optNum, reqDate, optDate, fileList } from '@/components/form/zodHelpers';
 
 const amendment = z.object({
   date: reqDate('Amendment date'),
   value: reqNum('Amendment value'),
+  reasons: z.array(z.string()).min(1, 'Select at least one reason'),
+  newShipmentDate: optDate(),
+  newExpiryDate: optDate(),
+  charge: optNum('Amendment charge'),
   remarks: optStr(500),
   files: fileList.refine((f) => f.length > 0, 'Upload the LC amendment file'),
 });
@@ -18,6 +22,7 @@ const lcItem = z
     amount: reqNum('LC amount'),
     currency: reqStr('LC currency', 5),
     insuranceCoverNoteNo: reqStr('Insurance cover note no', 60),
+    insuranceCompany: reqStr('Insurance company name', 120),
     files: fileList,
     amendments: z.array(amendment).default([]),
   })
@@ -55,6 +60,7 @@ export const emptyLc = (currency = 'USD') => ({
   amount: '',
   currency,
   insuranceCoverNoteNo: '',
+  insuranceCompany: '',
   files: [],
   amendments: [],
 });
@@ -78,8 +84,9 @@ export const toFormValues = (lc) => ({
       amount: s(lc.amount),
       currency: lc.currency,
       insuranceCoverNoteNo: lc.insuranceCoverNoteNo ?? '',
+      insuranceCompany: lc.insuranceCompany ?? '',
       files: lc.files || [],
-      amendments: (lc.amendments || []).map((a) => ({ date: a.date, value: s(a.value), remarks: a.remarks ?? '', files: a.files || [] })),
+      amendments: (lc.amendments || []).map((a) => ({ date: a.date, value: s(a.value), reasons: a.reasons || [], newShipmentDate: a.newShipmentDate ?? '', newExpiryDate: a.newExpiryDate ?? '', charge: s(a.charge), remarks: a.remarks ?? '', files: a.files || [] })),
     },
   ],
 });

@@ -46,9 +46,9 @@ async function seed() {
   const lcs1 = pi1.spis.map((s, i) => ({
     id: `lc_bw_${i + 1}`, contractId: c1.id, piId: pi1.id, spiId: s.id, lcType: 'SIGHT', paymentDurationDays: null, bank: banks[i],
     lcNo: `LC-0526-${String(3401 + i)}`, issueDate: '2026-08-25', expiryDate: '2026-12-31', doneQty: s.qty, amount: s.amount,
-    currency: 'USD', insuranceCoverNoteNo: `ICN/2026/${String(7701 + i)}`, files: [sampleFile(`LC-0526-${3401 + i}.pdf`)],
+    currency: 'USD', insuranceCoverNoteNo: `ICN/2026/${String(7701 + i)}`, insuranceCompany: 'Green Delta Insurance PLC', files: [sampleFile(`LC-0526-${3401 + i}.pdf`)],
     amendments: i === 0
-      ? [{ seq: 1, date: '2026-09-05', value: 1_999_200, remarks: 'Shipment period extended by 10 days', files: [sampleFile('LC-0526-3401 Amendment 1.pdf')] }]
+      ? [{ seq: 1, date: '2026-09-05', value: 1_999_200, reasons: ['Value increase', 'Shipment date change'], valueChange: 0, newShipmentDate: '', newExpiryDate: '', charge: 50, remarks: 'Shipment period extended by 10 days', files: [sampleFile('LC-0526-3401 Amendment 1.pdf')] }]
       : [],
     ...stamp,
   }));
@@ -69,7 +69,7 @@ async function seed() {
   const lcs2 = pi2.spis.slice(0, 2).map((s, i) => ({
     id: `lc_yp_${i + 1}`, contractId: c2.id, piId: pi2.id, spiId: s.id, lcType: 'USANCE', paymentDurationDays: 180, bank: 'Eastern Bank PLC',
     lcNo: `EBL-UPAS-26-${String(880 + i)}`, issueDate: '2026-09-18', expiryDate: '2026-11-28', doneQty: s.qty, amount: s.amount,
-    currency: 'USD', insuranceCoverNoteNo: `ICN/2026/${8800 + i}`, files: [], amendments: [], ...stamp,
+    currency: 'USD', insuranceCoverNoteNo: `ICN/2026/${8800 + i}`, insuranceCompany: 'Green Delta Insurance PLC', files: [], amendments: [], ...stamp,
   }));
 
   // ── Contract 3: fresh, no PI yet ──────────────────────────────────────────

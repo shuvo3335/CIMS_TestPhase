@@ -34,6 +34,7 @@ export default function ShipmentListPage() {
       { field: 'contractNos', headerName: 'Contracts', minWidth: 200, valueFormatter: (p) => p.value?.join(', ') },
       { field: 'commodities', headerName: 'Commodity', minWidth: 180, valueFormatter: (p) => p.value?.join(', ') },
       numCol('totalBlQty', 'Total BL Qty'),
+      numCol('totalImportPermitQty', 'Import Permit Qty', { minWidth: 160 }),
       numCol('demurrageRate', 'Demurrage Rate'),
     ],
     [],

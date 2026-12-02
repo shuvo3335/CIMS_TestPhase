@@ -71,10 +71,11 @@ export const reportColumns = [
   // },
   numCol('dutyPaidQty', 'Duty Paid Qty', { minWidth: 130 }),
   numCol('dischargePermissionQty', 'Discharge Permission Qty', { minWidth: 190 }),
+  numCol('importPermitQty', 'Import Permit Qty', { minWidth: 150 }),
   { field: 'remarks', headerName: 'Remarks', minWidth: 220, tooltipField: 'remarks' },
 ];
 
-const QTY_FIELDS = ['contractQty', 'blQty', 'lcDoneQty', 'lcPendingQty', 'dutyPaidQty', 'dischargePermissionQty'];
+const QTY_FIELDS = ['contractQty', 'blQty', 'lcDoneQty', 'lcPendingQty', 'dutyPaidQty', 'dischargePermissionQty', 'importPermitQty'];
 
 export default function VesselReportPage() {
   const navigate = useNavigate();

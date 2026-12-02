@@ -13,7 +13,8 @@ import { SectionCard, FormGrid, Span, ReadOnlyField } from '@/components/Common'
 import { RHFText, RHFAutocomplete } from '@/components/form/RHFFields';
 import { RHFFileUploader } from '@/components/FileUploader';
 import { FormSkeleton, ErrorState, EmptyState } from '@/components/States';
-import { contractHooks, assignmentHooks, useLookups } from '@/hooks/useApi';
+import { contractHooks, assignmentHooks, useLookups, useAddSeller } from '@/hooks/useApi';
+import { useSnackbar } from 'notistack';
 import { useAuthStore } from '@/store/authStore';
 import { isAdminRole } from '@/utils/permissions';
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
@@ -21,7 +22,7 @@ import { useSubmit } from '@/hooks/useSubmit';
 import { useUnsavedChanges } from '@/hooks/useUnsavedChanges';
 import { calcTotalPrice } from '@/utils/calc';
 import { fmtMoney } from '@/utils/format';
-import { PACKAGING, UNITS, CONTRACT_STATUS } from '@/utils/constants';
+import { UNITS, CONTRACT_STATUS, isContainerPackaging } from '@/utils/constants';
 import { contractSchema, contractDefaults, toFormValues } from './schema';
 
 export default function ContractFormPage() {
@@ -34,6 +35,8 @@ export default function ContractFormPage() {
   // Non-admin users can only create a contract whose no was assigned to them by an admin.
   const restricted = !isEdit && !isAdminRole(user);
   const mine = assignmentHooks.useMine(restricted);
+  const addSellerMutation = useAddSeller();
+  const { enqueueSnackbar } = useSnackbar();
   const create = contractHooks.useCreate();
   const update = contractHooks.useUpdate();
 
@@ -46,13 +49,35 @@ export default function ContractFormPage() {
     if (existing.data) reset(toFormValues(existing.data));
   }, [existing.data, reset]);
 
-  const [qty, price, currency, packaging, buyer] = useWatch({ control, name: ['totalQty', 'unitPrice', 'currency', 'packaging', 'buyer'] });
+  const [qty, price, currency, packaging, buyer, seller, country, transportationMethod] = useWatch({
+    control,
+    name: ['totalQty', 'unitPrice', 'currency', 'packaging', 'buyer', 'seller', 'country', 'transportationMethod'],
+  });
+  // Keep a contract's saved value selectable even if it was removed from Master Data.
+  const withCurrent = (list = [], value) => (value && !list.includes(value) ? [value, ...list] : list);
   const selectedBuyer = (lookups?.buyers ?? []).find((b) => b.name === buyer);
   // Keep a contract's existing buyer selectable even if it isn't in the Settings buyer list.
   const buyerOptions = (() => {
     const names = (lookups?.buyers ?? []).map((b) => b.name);
     return buyer && !names.includes(buyer) ? [buyer, ...names] : names;
   })();
+  // Keep a contract's existing seller selectable even if it isn't in the Master Data seller list.
+  const sellerOptions = (() => {
+    const names = lookups?.sellers ?? [];
+    return seller && !names.some((n) => n.toLowerCase() === seller.toLowerCase()) ? [seller, ...names] : names;
+  })();
+  // Save a newly typed seller into the shared list so it can be picked in future contracts.
+  const addSeller = async (name) => {
+    const v = name.trim();
+    if ((lookups?.sellers ?? []).some((n) => n.toLowerCase() === v.toLowerCase())) return;
+    try {
+      await addSellerMutation.mutateAsync(v);
+      enqueueSnackbar(`Seller "${v}" added to the list`, { variant: 'success' });
+    } catch (e) {
+      enqueueSnackbar(e.message || 'Could not add seller', { variant: 'error' });
+      throw e;
+    }
+  };
   const totalPrice = calcTotalPrice(qty, price);
 
   const onSubmit = methods.handleSubmit((values) =>
@@ -115,7 +140,7 @@ export default function ContractFormPage() {
                 <ReadOnlyField label="IRC No" value={selectedBuyer?.ircNo || '—'} />
                 <ReadOnlyField label="TIN No" value={selectedBuyer?.tinNo || '—'} />
                 <ReadOnlyField label="BIN No" value={selectedBuyer?.binNo || '—'} />
-                <RHFText name="seller" label="Seller Name" required />
+                <RHFAutocomplete name="seller" label="Seller Name" options={sellerOptions} onCreate={addSeller} helperText="Not listed? Type the seller name and choose “Add”." required />
                 <RHFText name="tolerance" label="Tolerance (%)" type="number" />
                 <RHFAutocomplete name="incoterms" label="Incoterms" options={lookups?.incoterms ?? []} required />
               </FormGrid>
@@ -134,9 +159,10 @@ export default function ContractFormPage() {
                   <RHFText name="currency" label="Currency" options={lookups?.currencies ?? ['USD']} required />
                 </FormGrid>
                 <ReadOnlyField label="Total Price" value={fmtMoney(totalPrice, currency)} emphasize />
-                <span />
-                <RHFText name="packaging" label="Packaging" options={PACKAGING} required />
-                {packaging === 'CONTAINER' && (
+                <RHFAutocomplete name="country" label="Country" options={withCurrent(lookups?.countries, country)} />
+                <RHFAutocomplete name="transportationMethod" label="Transportation Method" options={withCurrent(lookups?.transportationMethods, transportationMethod)} />
+                <RHFAutocomplete name="packaging" label="Packaging" options={withCurrent(lookups?.packagingTypes, packaging)} required />
+                {isContainerPackaging(packaging) && (
                   <RHFText name="perContainerQty" label="Per Container Qty" type="number" required endAdornment={methods.getValues('unit')} />
                 )}
               </FormGrid>

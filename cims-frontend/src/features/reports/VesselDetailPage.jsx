@@ -189,7 +189,7 @@ function PrintableReport({ data }) {
         <Table size="small">
           <TableHead>
             <TableRow>
-              {['Contract No', 'Commodity', 'Shipment Date Range', 'Contract Qty', 'BL Qty', 'LC Done Qty', 'LC Pending Qty', 'Discharge Against', 'Doc Payment Acceptance', 'Duty Paid Qty', 'Discharge Permission Qty', 'Remarks'].map((h) => (
+              {['Contract No', 'Commodity', 'Shipment Date Range', 'Contract Qty', 'BL Qty', 'LC Done Qty', 'LC Pending Qty', 'Discharge Against', 'Duty Paid Qty', 'Discharge Permission Qty', 'Import Permit Qty', 'Remarks'].map((h) => (
                 <TableCell key={h} align={/Qty/.test(h) ? 'right' : 'left'}>
                   {h}
                 </TableCell>
@@ -210,6 +210,7 @@ function PrintableReport({ data }) {
                 {/* <TableCell>{labelOf(DOC_ACCEPTANCE_OPTIONS, r.docPaymentAcceptance)}{r.docPaymentDate ? ` (${fmtDate(r.docPaymentDate)})` : ''}</TableCell> */}
                 <TableCell align="right">{fmtQty(r.dutyPaidQty)}</TableCell>
                 <TableCell align="right">{fmtQty(r.dischargePermissionQty)}</TableCell>
+                <TableCell align="right">{fmtQty(r.importPermitQty)}</TableCell>
                 <TableCell>{r.remarks || '—'}</TableCell>
               </TableRow>
             ))}
@@ -225,12 +226,15 @@ function PrintableReport({ data }) {
                     {fmtQty(sum(f))}
                   </TableCell>
                 ))}
-                <TableCell colSpan={2} />
+                <TableCell />
                 <TableCell align="right" sx={{ fontWeight: 700 }}>
                   {fmtQty(sum('dutyPaidQty'))}
                 </TableCell>
                 <TableCell align="right" sx={{ fontWeight: 700 }}>
                   {fmtQty(sum('dischargePermissionQty'))}
+                </TableCell>
+                <TableCell align="right" sx={{ fontWeight: 700 }}>
+                  {fmtQty(sum('importPermitQty'))}
                 </TableCell>
                 <TableCell />
               </TableRow>

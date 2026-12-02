@@ -1,5 +1,5 @@
 import { repos, delay, ApiError, eqi, assertCan, assertCanModifyContract, canModifyContract } from './core';
-import { toNum, maxWithTolerance } from '@/utils/calc';
+import { toNum, round2, maxWithTolerance } from '@/utils/calc';
 import { fmtQty } from '@/utils/format';
 
 const enrich = (lc) => {
@@ -73,8 +73,18 @@ function build(header, item, pi) {
     amount: toNum(item.amount),
     currency: item.currency,
     insuranceCoverNoteNo: item.insuranceCoverNoteNo,
+    insuranceCompany: String(item.insuranceCompany ?? '').trim(),
     files: item.files || [],
-    amendments: (item.amendments || []).map((a, i) => ({ ...a, seq: i + 1, value: toNum(a.value) })),
+    amendments: (item.amendments || []).map((a, i, arr) => ({
+      ...a,
+      seq: i + 1,
+      value: toNum(a.value),
+      valueChange: round2(toNum(a.value) - (i === 0 ? toNum(item.amount) : toNum(arr[i - 1].value))),
+      reasons: a.reasons || [],
+      newShipmentDate: a.newShipmentDate || '',
+      newExpiryDate: a.newExpiryDate || '',
+      charge: a.charge === '' || a.charge == null ? null : toNum(a.charge),
+    })),
   };
 }
 

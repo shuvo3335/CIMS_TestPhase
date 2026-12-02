@@ -1,6 +1,7 @@
 import { repos, delay, ApiError, eqi, assertCan, assertCanModifyContract, canModifyContract, findActiveAssignment, assignmentInfo, isPrivileged } from './core';
 import { isContractPending, linkAssignmentOnCreate, syncAssignmentContractNo, releaseForContract } from './assignments';
 import { calcTotalPrice, toNum } from '@/utils/calc';
+import { isContainerPackaging } from '@/utils/constants';
 import { useAuthStore } from '@/store/authStore';
 
 const findPi = (contractId) => repos.pis.filter((p) => p.contractId === contractId)[0];
@@ -26,7 +27,7 @@ const enrich = (c) => {
 function normalize(data) {
   const out = { ...data, totalQty: toNum(data.totalQty), unitPrice: toNum(data.unitPrice) };
   out.totalPrice = calcTotalPrice(out.totalQty, out.unitPrice);
-  out.perContainerQty = out.packaging === 'CONTAINER' ? toNum(data.perContainerQty) : null;
+  out.perContainerQty = isContainerPackaging(out.packaging) ? toNum(data.perContainerQty) : null;
   return out;
 }
 

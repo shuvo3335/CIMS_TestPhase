@@ -53,6 +53,7 @@ export default function ShipmentViewPage() {
               { label: 'Consignee', value: s.consignee },
               { label: 'Notify Party', value: s.notifyParty },
               { label: 'Port of Registry', value: s.portOfRegistry },
+              { label: 'Load Port', value: s.loadPort },
               { label: 'Hold / Hatch', value: s.holdHatch },
               { label: 'Demurrage Rate', value: s.demurrageRate != null ? `${fmtMoney(s.demurrageRate, 'USD')} / day` : '—' },
               { label: 'Total BL Qty', value: fmtQty(s.totalBlQty) },
@@ -80,6 +81,7 @@ export default function ShipmentViewPage() {
                     // { label: 'Doc Payment Acceptance', value: `${labelOf(DOC_ACCEPTANCE_OPTIONS, c.docPaymentAcceptance)}${c.docPaymentDate ? ` · ${fmtDate(c.docPaymentDate)}` : ''}` },
                     { label: 'Duty Paid Qty', value: fmtQty(c.dutyPaidQty, c.unit) },
                     { label: 'Discharge Permission Qty', value: fmtQty(c.dischargePermissionQty, c.unit) },
+                    { label: 'Import Permit Qty', value: fmtQty(c.importPermitQty, c.unit) },
                     c.remarks && { label: 'Remarks', value: c.remarks },
                   ]}
                 />

@@ -73,7 +73,18 @@ export const NAV = [
     match: '/admin',
     children: [
       { label: 'Users', to: '/admin/users', roles: [ROLES.SYSTEM_ADMIN, ROLES.ADMIN] },
-      { label: 'Master Data', to: '/admin/settings', module: 'settings' },
+      {
+        label: 'Master Data',
+        module: 'settings',
+        match: '/admin/master-data',
+        children: [
+          { label: 'Finance & Banking', to: '/admin/master-data/finance-banking' },
+          { label: 'Shipment', to: '/admin/master-data/shipment' },
+          { label: 'Document Types', to: '/admin/master-data/document-types' },
+          { label: 'Organizations', to: '/admin/master-data/organizations' },
+          { label: 'Demo Data', to: '/admin/master-data/demo-data', roles: [ROLES.SYSTEM_ADMIN] },
+        ],
+      },
     ],
   },
 ];

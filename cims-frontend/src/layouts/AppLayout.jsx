@@ -47,13 +47,27 @@ function NavContent({ collapsed, onNavigate, onExpand }) {
   const role = useAuthStore((s) => s.user?.role);
   const user = useAuthStore((s) => s.user);
   const allowed = (n) => (!n.roles || n.roles.includes(role)) && (!n.module || can(user, n.module, n.action || 'view'));
-  const items = NAV.map((n) => (n.children ? { ...n, children: n.children.filter((c) => allowed({ module: n.module, ...c })) } : n)).filter((n) => allowed(n) && (!n.children || n.children.length > 0));
+  const items = NAV.map((n) =>
+    n.children
+      ? {
+          ...n,
+          children: n.children
+            .map((c) => (c.children ? { ...c, children: c.children.filter((g) => allowed({ module: c.module || n.module, ...g })) } : c))
+            .filter((c) => allowed({ module: n.module, ...c }) && (!c.children || c.children.length > 0)),
+        }
+      : n,
+  ).filter((n) => allowed(n) && (!n.children || n.children.length > 0));
   const activeGroup = items.find((n) => n.match && pathname.startsWith(n.match))?.id;
-  const [open, setOpen] = useState(() => ({ [activeGroup]: true }));
+  const activeSub = items.flatMap((n) => n.children || []).find((c) => c.children && c.match && pathname.startsWith(c.match))?.label;
+  const [open, setOpen] = useState(() => ({ [activeGroup]: true, [`sub:${activeSub}`]: true }));
 
   useEffect(() => {
     if (activeGroup) setOpen((o) => ({ ...o, [activeGroup]: true }));
   }, [activeGroup]);
+
+  useEffect(() => {
+    if (activeSub) setOpen((o) => ({ ...o, [`sub:${activeSub}`]: true }));
+  }, [activeSub]);
 
   const isExact = (to) => !!matchPath({ path: to, end: true }, pathname);
 
@@ -101,7 +115,34 @@ function NavContent({ collapsed, onNavigate, onExpand }) {
               {item.children && !collapsed && (
                 <Collapse in={!!open[item.id]} timeout="auto" unmountOnExit>
                   <List disablePadding>
-                    {item.children.map((c) => (
+                    {item.children.map((c) => c.children ? (
+                      <Box key={c.label}>
+                        <ListItemButton
+                          onClick={() => setOpen((o) => ({ ...o, [`sub:${c.label}`]: !o[`sub:${c.label}`] }))}
+                          sx={{ pl: 6.25, minHeight: 38, color: c.label === activeSub ? '#fff' : 'inherit', '&:hover': { bgcolor: alpha('#fff', 0.06) } }}
+                        >
+                          <ListItemText primary={c.label} slotProps={{ primary: { fontSize: 13.5, fontWeight: c.label === activeSub ? 650 : 400 } }} />
+                          {open[`sub:${c.label}`] ? <ExpandLess fontSize="small" /> : <ExpandMore fontSize="small" />}
+                        </ListItemButton>
+                        <Collapse in={!!open[`sub:${c.label}`]} timeout="auto" unmountOnExit>
+                          <List disablePadding>
+                            {c.children.map((g) => (
+                              <ListItemButton
+                                key={g.to}
+                                component={NavLink}
+                                to={g.to}
+                                end
+                                selected={isExact(g.to)}
+                                onClick={onNavigate}
+                                sx={{ pl: 8.5, minHeight: 36, '&:hover': { bgcolor: alpha('#fff', 0.06) } }}
+                              >
+                                <ListItemText primary={g.label} slotProps={{ primary: { fontSize: 13 } }} />
+                              </ListItemButton>
+                            ))}
+                          </List>
+                        </Collapse>
+                      </Box>
+                    ) : (
                       <ListItemButton
                         key={c.to}
                         component={NavLink}

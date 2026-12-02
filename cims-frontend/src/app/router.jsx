@@ -92,7 +92,15 @@ export const router = createBrowserRouter([
           },
           {
             element: <PermissionGuard module="settings" action="view" />,
-            children: [{ path: 'settings', element: page(() => import('@/features/settings/SettingsPage')) }],
+            children: [
+              { path: 'settings', element: <Navigate to="/admin/master-data/finance-banking" replace /> },
+              { path: 'master-data', element: <Navigate to="/admin/master-data/finance-banking" replace /> },
+              { path: 'master-data/finance-banking', element: page(() => import('@/features/settings/SettingsPage').then((m) => ({ default: m.FinanceBankingPage }))) },
+              { path: 'master-data/shipment', element: page(() => import('@/features/settings/SettingsPage').then((m) => ({ default: m.ShipmentMasterPage }))) },
+              { path: 'master-data/document-types', element: page(() => import('@/features/settings/SettingsPage').then((m) => ({ default: m.DocumentTypesPage }))) },
+              { path: 'master-data/organizations', element: page(() => import('@/features/settings/SettingsPage').then((m) => ({ default: m.OrganizationsPage }))) },
+              { path: 'master-data/demo-data', element: page(() => import('@/features/settings/SettingsPage').then((m) => ({ default: m.DemoDataPage }))) },
+            ],
           },
         ],
       },

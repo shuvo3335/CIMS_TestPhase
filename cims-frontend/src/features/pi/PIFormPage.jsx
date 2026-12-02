@@ -19,8 +19,8 @@ import { RHFFileUploader } from '@/components/FileUploader';
 import QtySummaryBar from '@/components/QtySummaryBar';
 import { FormSkeleton, ErrorState, EmptyState } from '@/components/States';
 import { useConfirm } from '@/components/ConfirmProvider';
-import { useSnackbar } from 'notistack';
-import { contractHooks, piHooks, useLookups, useAddPort } from '@/hooks/useApi';
+import { contractHooks, piHooks, useLookups } from '@/hooks/useApi';
+import { useCreatePort } from '@/hooks/useCreatePort';
 import { useSubmit } from '@/hooks/useSubmit';
 import { useUnsavedChanges } from '@/hooks/useUnsavedChanges';
 import { checkSpiTotal, calcSpiAmount, sumBy, toNum, round2 } from '@/utils/calc';
@@ -38,23 +38,9 @@ export default function PIFormPage() {
 
   const { data: contracts = [], isLoading: loadingContracts } = contractHooks.useList();
   const { data: lookups } = useLookups();
-  const addPortMutation = useAddPort();
-  const { enqueueSnackbar } = useSnackbar();
+  const addPort = useCreatePort();
   const existing = piHooks.useOne(id);
 
-  // Save a newly typed port into the shared port list so it can be picked in future PIs.
-  const addPort = async (name) => {
-    const port = name.trim();
-    const ports = lookups?.ports ?? [];
-    if (ports.some((p) => p.toLowerCase() === port.toLowerCase())) return;
-    try {
-      await addPortMutation.mutateAsync(port);
-      enqueueSnackbar(`Port "${port}" added to the list`, { variant: 'success' });
-    } catch (e) {
-      enqueueSnackbar(e.message || 'Could not add port', { variant: 'error' });
-      throw e;
-    }
-  };
   const create = piHooks.useCreate();
   const update = piHooks.useUpdate();
 

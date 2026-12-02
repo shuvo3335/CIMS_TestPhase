@@ -53,7 +53,10 @@ export const useVesselDetail = (shipmentId) =>
 
 export const useLookups = () =>
   useQuery({ queryKey: ['lookups'], queryFn: () => api.lookups.get(), staleTime: 5 * 60_000 });
+export const useAddSeller = () => useInvalidatingMutation((name) => api.lookups.addSeller(name));
 export const useAddPort = () => useInvalidatingMutation((name) => api.lookups.addPort(name));
+export const useAddInsuranceCompany = () => useInvalidatingMutation((name) => api.lookups.addInsuranceCompany(name));
+export const useRenameLookup = () => useInvalidatingMutation(({ group, from, to }) => api.lookups.rename(group, from, to));
 export const useUpdateLookups = () => useInvalidatingMutation((data) => api.lookups.update(data));
 
 export const useSettings = () => useQuery({ queryKey: ['settings'], queryFn: () => api.settings.get() });

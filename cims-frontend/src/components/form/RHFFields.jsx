@@ -113,3 +113,32 @@ export function RHFAutocomplete({ name, label, options, required, disabled, onVa
     />
   );
 }
+
+/** Multi-select dropdown (chips) storing an array of option values. */
+export function RHFMultiSelect({ name, label, options, required, helperText }) {
+  const { control, formState } = useFormContext();
+  const err = getError(formState.errors, name);
+  const opts = options.map((o) => (typeof o === 'string' ? { value: o, label: o } : o));
+
+  return (
+    <Controller
+      name={name}
+      control={control}
+      render={({ field }) => (
+        <Autocomplete
+          multiple
+          disableCloseOnSelect
+          options={opts}
+          value={(field.value || []).map((v) => opts.find((o) => o.value === v) || { value: v, label: v })}
+          onChange={(_, list) => field.onChange(list.map((o) => o.value))}
+          onBlur={field.onBlur}
+          getOptionLabel={(o) => o.label}
+          isOptionEqualToValue={(a, b) => a.value === b.value}
+          renderInput={(params) => (
+            <TextField {...params} label={label} required={required} error={!!err} helperText={err?.message || helperText} />
+          )}
+        />
+      )}
+    />
+  );
+}

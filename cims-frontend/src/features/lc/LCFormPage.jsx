@@ -14,14 +14,15 @@ import { SectionCard, FormGrid, Span, DetailGrid } from '@/components/Common';
 import { RHFText, RHFAutocomplete } from '@/components/form/RHFFields';
 import { RHFFileUploader } from '@/components/FileUploader';
 import { FormSkeleton, ErrorState, EmptyState } from '@/components/States';
-import { contractHooks, piHooks, lcHooks, useLookups } from '@/hooks/useApi';
+import { contractHooks, piHooks, lcHooks, useLookups, useAddInsuranceCompany } from '@/hooks/useApi';
 import { useSubmit } from '@/hooks/useSubmit';
 import { useUnsavedChanges } from '@/hooks/useUnsavedChanges';
-import { fmtQty, fmtMoney, fmtDate } from '@/utils/format';
+import { fmtQty, fmtMoney, fmtDate, ordinal } from '@/utils/format';
 import { toNum, round2, latestLcValue, maxWithTolerance, calcSpiAmount } from '@/utils/calc';
 import { LC_TYPES, labelOf } from '@/utils/constants';
 import { FormActions } from '@/features/contracts/ContractFormPage';
 import AmendmentSection from './AmendmentSection';
+import AmendmentDetails from './AmendmentDetails';
 import NotAssigned from '@/features/assignments/NotAssigned';
 import { lcSchema, lcDefaults, emptyLc, toFormValues } from './schema';
 
@@ -41,6 +42,20 @@ export default function LCFormPage() {
   const removeLc = lcHooks.useRemove();
   const confirm = useConfirm();
   const { enqueueSnackbar } = useSnackbar();
+  const addInsuranceMutation = useAddInsuranceCompany();
+
+  // Save a newly typed insurance company into the shared list so it can be picked on future LCs.
+  const addInsuranceCompany = async (name) => {
+    const company = name.trim();
+    if ((lookups?.insuranceCompanies ?? []).some((p) => p.toLowerCase() === company.toLowerCase())) return;
+    try {
+      await addInsuranceMutation.mutateAsync(company);
+      enqueueSnackbar(`Insurance company "${company}" added to the list`, { variant: 'success' });
+    } catch (e) {
+      enqueueSnackbar(e.message || 'Could not add insurance company', { variant: 'error' });
+      throw e;
+    }
+  };
 
   const methods = useForm({
     resolver: zodResolver(lcSchema),
@@ -301,6 +316,7 @@ export default function LCFormPage() {
                         { label: 'Payment Duration', value: l.paymentDurationDays ? `${l.paymentDurationDays} days` : '—' },
                         { label: 'Bank', value: l.bank },
                         { label: 'Insurance Cover Note', value: l.insuranceCoverNoteNo },
+                        { label: 'Insurance Company', value: l.insuranceCompany || '—' },
                         { label: 'Issue Date', value: fmtDate(l.issueDate) },
                         { label: 'Expiry Date', value: fmtDate(l.expiryDate) },
                         { label: 'LC Done Qty', value: fmtQty(l.doneQty, l.unit) },
@@ -309,6 +325,14 @@ export default function LCFormPage() {
                         { label: 'Current Value', value: fmtMoney(latestLcValue(l), l.currency), emphasize: true },
                       ]}
                     />
+                    {l.amendments?.map((a, i) => (
+                      <Box key={a.seq ?? i} sx={{ mt: 2, pt: 2, borderTop: 1, borderColor: 'divider' }}>
+                        <Typography variant="subtitle2" sx={{ mb: 1 }}>
+                          {ordinal(a.seq ?? i + 1)} Amendment: {fmtMoney(a.value, l.currency)} · {fmtDate(a.date)}
+                        </Typography>
+                        <AmendmentDetails amendment={a} currency={l.currency} columns={4} />
+                      </Box>
+                    ))}
                   </SectionCard>
                 ))}
               </Stack>
@@ -344,6 +368,8 @@ export default function LCFormPage() {
                     takenSpiIds={takenSpiIds}
                     usedInForm={lcs.filter((_, j) => j !== i).map((l) => l.spiId)}
                     currencies={lookups?.currencies ?? ['USD']}
+                    insuranceCompanies={lookups?.insuranceCompanies ?? []}
+                    onAddInsuranceCompany={addInsuranceCompany}
                     unit={contract.unit}
                     tolerance={tolerance}
                     unitPrice={pi?.unitPrice}
@@ -446,7 +472,7 @@ function DraggableFab({ title, onClick }) {
   );
 }
 
-function LcCard({ index, pi, takenSpiIds, usedInForm, currencies, unit, tolerance, unitPrice, onRemove }) {
+function LcCard({ index, pi, takenSpiIds, usedInForm, currencies, insuranceCompanies, onAddInsuranceCompany, unit, tolerance, unitPrice, onRemove }) {
   const { control, setValue, getValues } = useFormContext();
   const base = `lcs.${index}`;
   const [spiId, currency] = useWatch({ control, name: [`${base}.spiId`, `${base}.currency`] });
@@ -535,6 +561,14 @@ function LcCard({ index, pi, takenSpiIds, usedInForm, currencies, unit, toleranc
         />
         <RHFText name={`${base}.currency`} label="LC Currency" options={currencies} required />
         <RHFText name={`${base}.insuranceCoverNoteNo`} label="Insurance Cover Note No" required />
+        <RHFAutocomplete
+          name={`${base}.insuranceCompany`}
+          label="Insurance Company Name"
+          options={insuranceCompanies}
+          onCreate={onAddInsuranceCompany}
+          helperText="Not listed? Type the company name and choose “Add”."
+          required
+        />
         <Span>
           <Typography variant="subtitle2" sx={{ mb: 1 }}>
             LC Documents

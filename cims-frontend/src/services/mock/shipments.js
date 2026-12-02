@@ -21,6 +21,7 @@ const enrich = (raw) => {
     ...new Set((s.contracts || []).map((sc) => repos.contracts.find(sc.contractId)?.commodity).filter(Boolean)),
   ],
   totalBlQty: sumBy(s.contracts || [], (sc) => sumBy(sc.spiDocs || [], 'blQty')),
+  totalImportPermitQty: sumBy(s.contracts || [], 'importPermitQty'),
   // A vessel can carry several contracts, so the user must hold every one of them (admins always can).
   canModify: (s.contracts || []).every((sc) => canModifyContract(sc.contractId)),
   };
@@ -83,6 +84,7 @@ const normalize = (data) => {
     dutyPaidQty: sc.dutyPaidQty === '' || sc.dutyPaidQty == null ? null : toNum(sc.dutyPaidQty),
     dischargePermissionQty:
       sc.dischargePermissionQty === '' || sc.dischargePermissionQty == null ? null : toNum(sc.dischargePermissionQty),
+    importPermitQty: sc.importPermitQty === '' || sc.importPermitQty == null ? null : toNum(sc.importPermitQty),
     remarks: sc.remarks || '',
     spiDocs: (sc.spiDocs || []).map((d) => (!openedSpiIds.has(d.spiId) ? blankDoc(d.spiId) : {
       spiId: d.spiId,

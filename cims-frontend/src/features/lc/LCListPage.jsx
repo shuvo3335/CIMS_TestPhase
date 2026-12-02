@@ -215,6 +215,7 @@ export default function LCListPage() {
                                       <TableCell align="right">Amendments</TableCell>
                                       <TableCell align="right">Current Value</TableCell>
                                       <TableCell>Insurance Cover Note</TableCell>
+                                      <TableCell>Insurance Company</TableCell>
                                       <TableCell>Status</TableCell>
                                       <TableCell align="right">Actions</TableCell>
                                     </TableRow>
@@ -234,6 +235,7 @@ export default function LCListPage() {
                                         <TableCell align="right">{l.amendments?.length ?? 0}</TableCell>
                                         <TableCell align="right" sx={{ whiteSpace: 'nowrap', fontWeight: 600 }}>{fmtMoney(l.latestValue, l.currency)}</TableCell>
                                         <TableCell>{l.insuranceCoverNoteNo}</TableCell>
+                                        <TableCell>{l.insuranceCompany || '—'}</TableCell>
                                         <TableCell><StatusChip value={l.status} label={STATUS_LABEL[l.status]} /></TableCell>
                                         <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
                                           <Tooltip title="View"><IconButton size="small" onClick={() => navigate(`/lc/${l.id}`)}><VisibilityOutlinedIcon fontSize="small" /></IconButton></Tooltip>

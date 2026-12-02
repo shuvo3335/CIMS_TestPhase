@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { reqStr, optStr, reqNum, optNum, reqDate, fileList } from '@/components/form/zodHelpers';
+import { packagingText, isContainerPackaging } from '@/utils/constants';
 
 export const contractSchema = z
   .object({
@@ -11,12 +12,14 @@ export const contractSchema = z
     tolerance: optNum('Tolerance'),
     commodity: reqStr('Commodity name').transform((s) => s.toUpperCase()),
     origin: reqStr('Origin'),
+    country: optStr(),
     totalQty: reqNum('Total quantity'),
     unit: reqStr('Unit', 10),
     unitPrice: reqNum('Unit price'),
     currency: reqStr('Currency', 5),
-    packaging: z.enum(['BULK', 'CONTAINER'], { required_error: 'Packaging is required' }),
+    packaging: reqStr('Packaging'),
     perContainerQty: optNum('Per container qty'),
+    transportationMethod: optStr(),
     shipmentFrom: reqDate('Shipment from'),
     shipmentTo: reqDate('Shipment to'),
     status: z.enum(['ACTIVE', 'CLOSED']),
@@ -24,7 +27,7 @@ export const contractSchema = z
     files: fileList,
   })
   .superRefine((v, ctx) => {
-    if (v.packaging === 'CONTAINER' && !(v.perContainerQty > 0)) {
+    if (isContainerPackaging(v.packaging) && !(v.perContainerQty > 0)) {
       ctx.addIssue({ path: ['perContainerQty'], code: 'custom', message: 'Per container qty is required for container shipments' });
     }
     if (v.shipmentFrom && v.shipmentTo && v.shipmentTo < v.shipmentFrom) {
@@ -41,12 +44,14 @@ export const contractDefaults = {
   tolerance: '10',
   commodity: '',
   origin: '',
+  country: '',
   totalQty: '',
   unit: 'MT',
   unitPrice: '',
   currency: 'USD',
-  packaging: 'BULK',
+  packaging: '',
   perContainerQty: '',
+  transportationMethod: '',
   shipmentFrom: '',
   shipmentTo: '',
   status: 'ACTIVE',
@@ -55,5 +60,7 @@ export const contractDefaults = {
 };
 
 /** Map an API record onto form values (numbers → strings for inputs, nulls → ''). */
-export const toFormValues = (c) =>
-  Object.fromEntries(Object.keys(contractDefaults).map((k) => [k, c[k] === null || c[k] === undefined ? contractDefaults[k] : k === 'files' ? c[k] : typeof c[k] === 'number' ? String(c[k]) : c[k]]));
+export const toFormValues = (c) => ({
+  ...Object.fromEntries(Object.keys(contractDefaults).map((k) => [k, c[k] === null || c[k] === undefined ? contractDefaults[k] : k === 'files' ? c[k] : typeof c[k] === 'number' ? String(c[k]) : c[k]])),
+  packaging: packagingText(c.packaging),
+});

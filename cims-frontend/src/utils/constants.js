@@ -1,10 +1,11 @@
 export const ROLES = { SYSTEM_ADMIN: 'SYSTEM_ADMIN', ADMIN: 'ADMIN', USER: 'USER' };
 export const ROLE_LABELS = { SYSTEM_ADMIN: 'System Administrator', ADMIN: 'Admin', USER: 'User' };
 
-export const PACKAGING = [
-  { value: 'BULK', label: 'Bulk' },
-  { value: 'CONTAINER', label: 'Container' },
-];
+/** Older contracts stored packaging as a code; new ones store the Master Data text itself. */
+const LEGACY_PACKAGING = { BULK: 'Bulk', CONTAINER: 'Container' };
+export const packagingText = (v) => LEGACY_PACKAGING[v] ?? v ?? '';
+/** Any packaging type with "container" in its name needs a per-container quantity. */
+export const isContainerPackaging = (v) => /container/i.test(v ?? '');
 
 export const LC_TYPES = [
   { value: 'SIGHT', label: 'Sight LC' },

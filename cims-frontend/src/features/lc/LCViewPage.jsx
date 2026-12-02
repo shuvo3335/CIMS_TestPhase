@@ -13,6 +13,7 @@ import { labelOf, LC_TYPES } from '@/utils/constants';
 import Can from '@/components/Can';
 
 const STATUS_LABEL = { ACTIVE: 'Active', EXPIRING: 'Expiring soon', EXPIRED: 'Expired' };
+import AmendmentDetails from './AmendmentDetails';
 
 export default function LCViewPage() {
   const { id } = useParams();
@@ -65,6 +66,7 @@ export default function LCViewPage() {
               { label: 'Expiry Date', value: fmtDate(lc.expiryDate) },
               { label: 'LC Done Qty', value: `${fmtQty(lc.doneQty, lc.unit)} of ${fmtQty(lc.spiQty, lc.unit)}` },
               { label: 'Insurance Cover Note', value: lc.insuranceCoverNoteNo },
+              { label: 'Insurance Company', value: lc.insuranceCompany || '—' },
               { label: 'Original LC Amount', value: fmtMoney(lc.amount, lc.currency) },
               { label: 'Current Value', value: fmtMoney(latestLcValue(lc), lc.currency), emphasize: true },
             ]}
@@ -85,6 +87,9 @@ export default function LCViewPage() {
                     {ordinal(a.seq)} Amendment: {fmtMoney(a.value, lc.currency)}
                   </StepLabel>
                   <StepContent>
+                    <Box sx={{ mb: 1.5 }}>
+                      <AmendmentDetails amendment={a} currency={lc.currency} />
+                    </Box>
                     {a.remarks && (
                       <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
                         {a.remarks}
