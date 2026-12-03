@@ -23,10 +23,12 @@ PostgreSQL 15+. The script that creates everything is [`schema.sql`](schema.sql)
 | Q14 | Soft delete. | `deleted_at` on main records; `is_active` on master data. |
 | Q15 | Single company. | No company column. |
 | Q16 | Show current buyer IRC/TIN/BIN. | Not copied to contracts. |
-| Q17 | Block LC delete while BL/CI data exists. | Trigger. |
+| Q17 | **Updated:** BL/CI can exist without an LC, so an LC delete is **not** blocked by BL/CI data. | The old trigger was removed. `bl_ci_records` has no link to the LC. |
 | Q18 | One unit per contract. | `NUMERIC(18,3)` qty, `(18,2)` money, `(18,4)` unit price. |
 | Q19 | Backend enforces cross-row rules. | See section 12. |
 | Q20 | No data import. | Seeds for roles, permissions and lookups only. |
+| Q21 | **New:** contract keeps free-text `origin` and also gets an optional master `country_id`. | Both columns on `sales_contracts`. |
+| Q22 | **New:** packaging is a master list with an explicit flag. | `packaging_types.requires_container_qty`, checked by a trigger. |
 
 ---
 
@@ -125,6 +127,9 @@ erDiagram
     incoterms ||--o{ sales_contracts : term
     units ||--o{ sales_contracts : unit
     currencies ||--o{ sales_contracts : currency
+    countries |o--o{ sales_contracts : country
+    packaging_types ||--o{ sales_contracts : packaging
+    transportation_methods |o--o{ sales_contracts : transport
 
     sales_contracts ||--o| proforma_invoices : has
     ports ||--o{ proforma_invoices : loading_port
@@ -171,7 +176,6 @@ erDiagram
 | Field | Choice | Why |
 |---|---|---|
 | Contract status | ENUM `contract_status` | Fixed; logic depends on `ACTIVE`. |
-| Packaging | ENUM `packaging_type` | Fixed; changes validation. |
 | LC type | ENUM `lc_type` | Fixed; `UPAS` needs payment days. |
 | Discharge against | ENUM `discharge_basis` | Fixed: `LOI`, `OBL`, or NULL. |
 | Document payment acceptance | ENUM `payment_acceptance_status` | Fixed in code; hidden today. |
@@ -181,7 +185,8 @@ erDiagram
 | Vessel status | Lookup, with `is_default`, `is_final` | Editable; flags replace hard-coded names. |
 | LOI / OBL status | Lookup, with `is_default` | Editable. |
 | Shipment document type | Lookup, with `sort_order`, `is_pinned_first` | Editable and ordered. |
-| Currency, incoterm, bank, port, insurance company, amendment reason, vessel type | Lookup | Editable in Master Data. |
+| Currency, incoterm, bank, port, insurance company, amendment reason, vessel type, country, transportation method | Lookup | Editable in Master Data. |
+| Packaging type | Lookup, with `requires_container_qty` | Editable; the flag replaces the old fixed `BULK` / `CONTAINER` ENUM. |
 | Unit | Lookup | **Assumption:** new units may be needed. |
 | Buyer, seller | Master tables | Organizations with their own data. |
 | Role, module | Lookup | Fixed codes, easy to extend. |
@@ -210,9 +215,9 @@ An ENUM value can be added later with `ALTER TYPE ... ADD VALUE`. Removing one i
 
 | Column | Data type | PK/FK | Nullable | Default | Unique | Check/Notes |
 |---|---|---|---|---|---|---|
-| id | BIGINT identity | PK | No | identity | Yes | |
-| username | VARCHAR(200) | | No | | Yes (not deleted, ignore case) | Min 3; letters, numbers, `.`, `_`, `-` |
-| full_name | VARCHAR(200) | | No | | | Min 2 characters |
+| id | BIGINT identity | | No | identity | Yes | |
+| user_id | VARCHAR(200) | PK | No | | Yes (not deleted, ignore case) | |
+| user_name | VARCHAR(200) | | No | | | Min 2 characters |
 | password | VARCHAR(200) | | No | | | Min 6; **plain text** |
 | role_id | BIGINT | FK | No | | | |
 | is_active | BOOLEAN | | No | `TRUE` | | FALSE = cannot sign in |
@@ -301,6 +306,8 @@ All tables here have: `id` BIGINT identity PK, `is_active` BOOLEAN NOT NULL defa
 | `insurance_companies` | LC insurers | `name` VARCHAR(120) | 4 |
 | `lc_amendment_reasons` | Amendment reasons | `name` VARCHAR(200) | 6 |
 | `vessel_types` | Vessel types | `name` VARCHAR(200) | 8 |
+| `countries` | Contract country | `name` VARCHAR(200) | 8 |
+| `transportation_methods` | Contract transportation method | `name` VARCHAR(200) | 4 |
 
 Columns of each:
 
@@ -313,6 +320,20 @@ Columns of each:
 | + std | | | | | | |
 
 **Foreign keys:** only `created_by`, `updated_by`. **Indexes:** unique `lower(code/name)`.
+
+### 5.1a `packaging_types`
+**Purpose:** contract packaging (`Bulk`, `Container`). Same columns as the simple lists, plus one flag.
+
+| Column | Data type | PK/FK | Nullable | Default | Unique | Check/Notes |
+|---|---|---|---|---|---|---|
+| id | BIGINT identity | PK | No | identity | Yes | |
+| name | VARCHAR(200) | | No | | Yes (ignore case) | Not blank |
+| requires_container_qty | BOOLEAN | | No | `FALSE` | | TRUE for `Container`: the contract must then give `per_container_qty` |
+| sort_order | INTEGER | | No | `0` | | |
+| is_active | BOOLEAN | | No | `TRUE` | | |
+| + std | | | | | | |
+
+**Indexes:** unique `lower(name)`. The frontend today finds container packaging by looking for "container" in the name; the flag makes this explicit (Q22).
 
 ### 5.2 `vessel_statuses`
 **Purpose:** ordered voyage statuses.
@@ -402,14 +423,16 @@ Columns of each:
 | tolerance_pct | NUMERIC(5,2) | | No | `10` | | 0 to 100 (**Assumption:** upper limit). Empty field = save 0 |
 | incoterm_id | BIGINT | FK | No | | | Form default CFR |
 | commodity | VARCHAR(200) | | No | | | Saved in upper case by the app |
-| origin | VARCHAR(200) | | No | | | |
+| origin | VARCHAR(200) | | No | | | Free text |
+| country_id | BIGINT | FK | Yes | | | Optional; Country master list |
+| transportation_method_id | BIGINT | FK | Yes | | | Optional; Transportation Method master list |
 | total_qty | NUMERIC(18,3) | | No | | | > 0 |
 | unit_id | BIGINT | FK | No | | | |
 | unit_price | NUMERIC(18,4) | | No | | | > 0 |
 | currency_id | BIGINT | FK | No | | | |
 | total_price | NUMERIC(18,2) | | | generated | | `round(total_qty * unit_price, 2)`; read only |
-| packaging | `packaging_type` | | No | `'BULK'` | | |
-| per_container_qty | NUMERIC(18,3) | | Yes | | | Required > 0 for CONTAINER; NULL for BULK |
+| packaging_type_id | BIGINT | FK | No | | | Packaging master list |
+| per_container_qty | NUMERIC(18,3) | | Yes | | | > 0 when set. Trigger: required when `packaging_types.requires_container_qty`, must be NULL otherwise |
 | shipment_from | DATE | | No | | | |
 | shipment_to | DATE | | No | | | >= `shipment_from` |
 | remarks | VARCHAR(1000) | | Yes | | | |
@@ -417,14 +440,14 @@ Columns of each:
 | deleted_by | BIGINT | FK | Yes | | | Who soft deleted it (database only, not shown in lists) |
 | + std | | | | | | `created_by` = "Created By" in reports |
 
-**Foreign keys:** `buyer_id` → `buyers`, `seller_id` → `sellers`, `incoterm_id` → `incoterms`, `unit_id` → `units`, `currency_id` → `currencies`. All delete RESTRICT (master data in use), update RESTRICT.
+**Foreign keys:** `buyer_id` → `buyers`, `seller_id` → `sellers`, `incoterm_id` → `incoterms`, `unit_id` → `units`, `currency_id` → `currencies`, `country_id` → `countries`, `transportation_method_id` → `transportation_methods`, `packaging_type_id` → `packaging_types`. All delete RESTRICT (master data in use), update RESTRICT.
 
 **Indexes**
 
 | Index | Used for |
 |---|---|
 | unique `lower(contract_no)` | Duplicate check |
-| `buyer_id`, `seller_id`, `incoterm_id`, `unit_id`, `currency_id`, `created_by` | Joins and filters |
+| `buyer_id`, `seller_id`, `incoterm_id`, `unit_id`, `currency_id`, `country_id`, `transportation_method_id`, `packaging_type_id`, `created_by` | Joins and filters |
 | `status` | Active contracts, dashboard |
 | `contract_date DESC` | Sorting |
 | trigram on `contract_no`, `commodity` | Search |
@@ -530,7 +553,7 @@ The frontend field `transferredTo` is not stored: after a transfer it equals `as
 | amount | NUMERIC(18,2) | | No | | | > 0; original value |
 | insurance_cover_note_no | VARCHAR(60) | | No | | | Not blank |
 | insurance_company_id | BIGINT | FK | No | | | |
-| deleted_at | TIMESTAMPTZ | | Yes | | | Soft delete; blocked if BL/CI data exists |
+| deleted_at | TIMESTAMPTZ | | Yes | | | Soft delete (BL/CI data does not block it) |
 | deleted_by | BIGINT | FK | Yes | | | Who soft deleted it (database only, not shown in lists) |
 | + std | | | | | | |
 
@@ -626,7 +649,7 @@ The frontend field `transferredTo` is not stored: after a transfer it equals `as
 **Indexes:** partial unique `contract_id`, (`shipment_id`, `contract_id`); `shipment_id`; `contract_id`; both status IDs.
 
 ### 9.3 `bl_ci_records`
-**Purpose:** Bill of Lading and Commercial Invoice of one SPI on a shipment.
+**Purpose:** Bill of Lading and Commercial Invoice of one SPI on a shipment. A row may exist while the SPI's LC is still pending (no link to the LC).
 
 | Column | Data type | PK/FK | Nullable | Default | Unique | Check/Notes |
 |---|---|---|---|---|---|---|
@@ -727,7 +750,7 @@ Save empty form fields as `NULL`, not as empty text.
 | `trg_proforma_invoices_soft_delete` | Soft deletes SPIs |
 | `trg_shipments_soft_delete` | Soft deletes shipment contracts |
 | `trg_shipment_contracts_soft_delete` | Soft deletes BL/CI rows |
-| `trg_letters_of_credit_block_soft_delete`, `..._block_delete` | Blocks LC delete while BL/CI data exists |
+| `trg_sales_contracts_container_qty` | Checks `per_container_qty` against `packaging_types.requires_container_qty` |
 | `trg_sales_contracts_sync_assignment_no` | Copies a new contract number to the active assignment |
 
 ---
@@ -744,8 +767,8 @@ The database does **not** check these (Q19). Do each save in one transaction.
 | Contract | Cannot soft delete while a live PI or shipment exists; lock `total_qty` and `currency_id` after a PI / LC exists. |
 | PI | New PI only for an `ACTIVE` contract; at least one SPI; SPI total = contract qty ± tolerance; no PI delete or contract change while LCs exist; no SPI removal while it has an LC. |
 | LC | `done_qty` and `amount` within SPI qty / amount + tolerance; `amount` = qty × PI unit price. |
-| Amendment | At least one reason and one file. |
-| Shipment | At least one contract; BL/CI `spi_id` must belong to that contract's PI; BL/CI only when the SPI has an LC; `bl_qty` ≤ SPI qty + tolerance; duty paid and discharge permission qty ≤ total BL qty; reset LOI/OBL status to default when not chosen; save a checklist item only with a file. |
+| Amendment | At least one reason. The file is optional. |
+| Shipment | At least one contract; BL/CI `spi_id` must belong to that contract's PI; BL/CI allowed for any SPI, with or without an LC; `bl_qty` ≤ SPI qty + tolerance for every SPI; duty paid and discharge permission qty ≤ total BL qty; reset LOI/OBL status to default when not chosen; save a checklist item only with a file. |
 | Soft delete | Soft deleted rows must not be shown or used. Foreign keys do not know about `deleted_at`. |
 
 ### 12.1 Frontend changes needed later
@@ -780,6 +803,7 @@ No code was changed. The app needs these when the backend is added:
 | role | `users.role_id` → `roles.code` |
 | active | `users.is_active` |
 | Created | `users.created_at` |
+| (all lists) Created By / At, Updated By / At | `created_by`, `created_at`, `updated_by`, `updated_at` → `users.full_name` |
 | permissions[module][action] | `user_permissions` → `permissions.action`, `modules.code` |
 | activeContracts | count of `contract_assignments` (active) |
 
@@ -806,12 +830,14 @@ No code was changed. The app needs these when the backend is added:
 | tolerance | `tolerance_pct` |
 | incoterms | `incoterm_id` → `incoterms.code` |
 | commodity, origin | `commodity`, `origin` |
+| country | `country_id` → `countries.name` |
+| transportationMethod | `transportation_method_id` → `transportation_methods.name` |
 | totalQty | `total_qty` |
 | unit | `unit_id` → `units.code` |
 | unitPrice | `unit_price` |
 | currency | `currency_id` → `currencies.code` |
 | totalPrice | `total_price` |
-| packaging | `packaging` |
+| packaging | `packaging_type_id` → `packaging_types.name` |
 | perContainerQty | `per_container_qty` |
 | shipmentFrom / To | `shipment_from`, `shipment_to` |
 | remarks | `remarks` |
@@ -888,6 +914,7 @@ No code was changed. The app needs these when the backend is added:
 | Currencies, Incoterms | `currencies.code`, `incoterms.code` |
 | Banks, Insurance companies, Amendment reasons | `banks.name`, `insurance_companies.name`, `lc_amendment_reasons.name` |
 | Ports, Vessel types | `ports.name`, `vessel_types.name` |
+| Countries, Packaging, Transportation methods | `countries.name`, `packaging_types.name` (+ `requires_container_qty`), `transportation_methods.name` |
 | Vessel statuses, LOI/OBL statuses | `vessel_statuses.name`, `discharge_statuses.name` (`sort_order`) |
 | Document types (ordered) | `document_types.name`, `sort_order` |
 | Buyers | `buyers.name`, `irc_no`, `tin_no`, `bin_no` |

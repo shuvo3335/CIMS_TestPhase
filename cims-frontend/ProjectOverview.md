@@ -1,8 +1,10 @@
 # CIMS: Project Overview (Step 1)
 
+> **Last updated:** 2026-12-02, after commit `27ca84e`. This version adds what changed since the first write-up: audit stamps on every record, Country / Transportation Method / Packaging master lists, Import Permit Qty, optional amendment files, and BL/CI entry without an open LC. See section 8.
+
 This file describes what the frontend code does and every data field it uses. It is the input for the database design (Step 2 and Step 3).
 
-- **Source:** the current working copy of `cims-frontend`, including changes that are not committed yet.
+- **Source:** the current working copy of `cims-frontend` (branch `main`, clean at the time of writing).
 - **File paths** are relative to `cims-frontend/src/` unless noted.
 - **Assumption** marks a guess. **Q1, Q2, ...** point to the open questions in section 6.
 - Where `README.md` and the code disagree, this file follows the code (see section 7).
@@ -72,8 +74,8 @@ There is no self sign-up. Disabled users cannot sign in.
 | Reports | Vessel-wise report (filters, totals, CSV) | `/reports/vessels` | `features/reports/VesselReportPage.jsx` |
 | | Single vessel report (print) | `/reports/vessels/:shipmentId` | `VesselDetailPage.jsx` |
 | Users | User list, add/edit dialog, permissions dialog, assign contracts dialog | `/admin/users` | `features/users/*`, `features/assignments/AssignContractDialog.jsx` |
-| Master Data | Finance & Banking: currencies, banks, insurance companies, amendment reasons | `/admin/master-data/finance-banking` | `features/settings/SettingsPage.jsx` |
-| | Shipment: ports, vessel types, vessel statuses, incoterms, LOI/OBL statuses | `/admin/master-data/shipment` | same |
+| Master Data | Finance & Banking: currencies, banks, insurance companies, LC amendment reasons | `/admin/master-data/finance-banking` | `features/settings/SettingsPage.jsx` |
+| | Shipment: ports, countries, packaging types, transportation methods, vessel types, vessel statuses, incoterms, LOI/OBL statuses | `/admin/master-data/shipment` | same |
 | | Document Types: shipment checklist documents (ordered) | `/admin/master-data/document-types` | same |
 | | Organizations: buyers, sellers | `/admin/master-data/organizations` | same |
 | | Demo Data (reset; mock phase only) | `/admin/master-data/demo-data` | same |
@@ -83,6 +85,21 @@ There is no self sign-up. Disabled users cannot sign in.
 ## 3. Data fields by module
 
 "Required?" follows the Zod form schemas and the mock service checks. "Auto" means the app calculates the value.
+
+### 3.0 Audit fields (every record)
+
+The mock repository (`services/mock/core.js`) stamps these on **every** row of every collection. The real backend must do the same from the signed-in session.
+
+| Field name | Where found | Sample value | Required? | Notes |
+|---|---|---|---|---|
+| createdAt | `services/mock/core.js` | `2026-12-02T05:10:00Z` | Auto | Set once on insert. Never changes. |
+| createdById / createdByName | same | `u_demo` / `Commercial Officer` | Auto | Name is a snapshot. Never changes. Empty for seed data. |
+| updatedAt | same | timestamp | Auto | Changed on every save. |
+| updatedById / updatedByName | same | `u_admin` / `System Admin` | Auto | Last person who saved. |
+| deletedAt / deletedBy | `DataBaseTable.md`, `schema.sql` | | Auto | **Database only.** No screen shows them (soft delete, Q14). |
+
+- The Contract, PI, LC and Shipment lists show **Created By, Created At, Updated By, Updated At** (`auditCols()` in `components/DataGrid.jsx`; the PI and LC lists use their own tables). Dates use `fmtDateTime` (`dd MMM yyyy HH:mm`).
+- The vessel report "Created By" column is the **contract's** `createdByName`.
 
 ### 3.1 Authentication and users
 
@@ -97,7 +114,7 @@ There is no self sign-up. Disabled users cannot sign in.
 | active | `UserFormDialog.jsx` | `true` | Yes | Default true. Disabling releases all assigned contracts. |
 | permissions | `PermissionGrid.jsx`, `utils/permissions.js` | `{ lc: { view: true, edit: true } }` | No | Module × action. Empty for `SYSTEM_ADMIN`. |
 | createdAt | `UserListPage.jsx` | `2026-08-20T09:00:00Z` | Auto | Shown as "Created". |
-| updatedAt | `services/mock/core.js` | timestamp | Auto | |
+| updatedAt, createdBy, updatedBy | `services/mock/core.js` | timestamp, user | Auto | See section 3.0. |
 | activeContracts | `services/mock/authUsers.js` | `3` | Derived | Count of active assignments. Do not store. |
 | token | `store/authStore.js` | `mock.u_admin.1700000000` | Auto | Mock session, kept in `sessionStorage` (Q2). |
 
@@ -136,20 +153,21 @@ Rules: one **active** assignment per contract (or per contract number). A non-ad
 | tolerance | `contracts/schema.js` | `10` | No | Percent, 0 or more. Form default 10. Drives SPI, LC and BL limits. |
 | incoterms | `contracts/schema.js` | `CFR` | Yes | Max 10. Master list. Default `CFR`. |
 | commodity | `contracts/schema.js` | `BULGARIAN WHEAT` | Yes | Free text, saved in upper case (Q3). |
-| origin | `contracts/schema.js` | `Bulgaria` | Yes | Free text (Q3). |
+| origin | `contracts/schema.js` | `Bulgaria` | Yes | Free text (Q3). Shown as "Origin" on the form, next to the separate Country field below (Q21). |
+| country | `contracts/schema.js` | `Bulgaria` | No | New. Chosen from the Country master list. Shown in the contract list and on the view page. |
+| transportationMethod | `contracts/schema.js` | `Sea` | No | New. Chosen from the Transportation Method master list. |
 | totalQty | `contracts/schema.js` | `55000` | Yes | More than 0. Locked after a PI exists. |
 | unit | `utils/constants.js` | `MT` | Yes | `MT`, `KG`, `LTR`, `PCS`. Fixed list in code. |
 | unitPrice | `contracts/schema.js` | `245` | Yes | More than 0. |
 | currency | `contracts/schema.js` | `USD` | Yes | Max 5. Master list. |
 | totalPrice | `utils/calc.js` | `13475000.00` | Auto | `totalQty × unitPrice`, 2 decimals. |
-| packaging | `utils/constants.js` | `BULK` | Yes | `BULK`, `CONTAINER`. |
-| perContainerQty | `contracts/schema.js` | `25` | If `CONTAINER` | More than 0. Empty for bulk. |
+| packaging | `ContractFormPage.jsx`, `utils/constants.js` | `Bulk` | Yes | **Changed:** now a Master Data text (default values `Bulk`, `Container`), not a fixed code. Old records with `BULK` / `CONTAINER` display as `Bulk` / `Container`. Any packaging whose name contains "container" needs `perContainerQty` (Q22). |
+| perContainerQty | `contracts/schema.js` | `25` | If packaging name has "container" | More than 0. Empty for other packaging. |
 | shipmentFrom | `contracts/schema.js` | `2026-09-01` | Yes | |
 | shipmentTo | `contracts/schema.js` | `2026-09-30` | Yes | Must be on or after `shipmentFrom`. |
 | remarks | `contracts/schema.js` | `Milling wheat, protein 12.5% min.` | No | Max 1000. |
 | files | `contracts/schema.js` | `Sales Contract NGI-BW-001.pdf` | No | Several files (see 3.9). |
-| createdById / createdByName | `services/mock/contracts.js` | `u_demo` / `Commercial Officer` | Auto | "Created By" column in the vessel report. |
-| createdAt / updatedAt | `services/mock/core.js` | timestamp | Auto | |
+| createdAt / createdBy / updatedAt / updatedBy | `services/mock/core.js` | timestamp, user | Auto | See section 3.0. `createdByName` is the "Created By" column in the vessel report. |
 
 Display only on contract screens (derived, do not store): `piId`, `piNo`, `spiCount`, `shipmentId`, `vesselName`, assignment info, `isPending`, `canModify`, approx. containers (`ceil(totalQty / perContainerQty)`).
 
@@ -186,6 +204,8 @@ IRC / TIN / BIN shown on the form come from the buyer master.
 Rules: at least one SPI. Sum of SPI qty must equal contract qty within ± contract tolerance. An SPI with an LC cannot be removed. A PI with LCs cannot be deleted. SPI order (1, 2, 3 ...) is shown on screen.
 
 Derived: `totalSpiQty`, `totalSpiAmount`, `lcCount`, pending LC count, per-SPI `lcId` / `lcNo`.
+
+PI form quantity bar (`components/QtySummaryBar.jsx`, display only): contract qty, SPI total, remaining and, when tolerance is above 0, **max qty with tolerance** (`contractQty × (1 + tolerance / 100)`) and **remaining to max**. Do not store.
 
 - **List search:** contract no, PI no, SPI no, buyer, seller, commodity, ports, LC no. Sorted by contract no.
 
@@ -225,7 +245,7 @@ The form opens several LCs at once. `lcType`, `paymentDurationDays`, `bank` and 
 | newExpiryDate | `lc/schema.js` | `2027-01-15` | No | Empty = no change (Q7). |
 | charge | `lc/schema.js` | `50` | No | 0 or more, in LC currency. |
 | remarks | `lc/schema.js` | `Shipment period extended by 10 days` | No | Max 500. |
-| files | `lc/schema.js` | `LC-0526-3401 Amendment 1.pdf` | **Yes** | At least one file. |
+| files | `lc/schema.js` | `LC-0526-3401 Amendment 1.pdf` | No | **Changed:** optional now (was required). The service check was removed too. |
 
 Derived: **current LC value** = last amendment value, else `amount`. **LC status** from `expiryDate`: `EXPIRED` (past), `EXPIRING` (15 days or less), `ACTIVE`. LC pending qty = contract qty − sum of `doneQty` (never below 0). Contract value, opened value and remaining value.
 
@@ -272,6 +292,7 @@ Derived: **current LC value** = last amendment value, else `amount`. **LC status
 | obl | `shipments/schema.js` | `Pending` | No | Same, for `OBL`. |
 | dutyPaidQty | `shipments/schema.js` | `24000` | No | 0 or more, not above the total BL qty of the contract. |
 | dischargePermissionQty | `shipments/schema.js` | `16000` | No | Same limit. |
+| importPermitQty | `shipments/schema.js` | `20000` | No | 0 or more, no upper limit in the code. Shown on the shipment view, in the shipment list (sum of its contracts), in the vessel report and in the single vessel report. |
 | remarks | `shipments/schema.js` | `Partial duty paid; balance on arrival.` | No | Max 1000. |
 | docPaymentAcceptance | `utils/constants.js`, `seed.js` | `ACCEPTED` | Not used | `PENDING`, `ACCEPTED`, `PAID`. Commented out in the UI (Q10). |
 | docPaymentDate | `seed.js` | `2026-10-20` | Not used | Same (Q10). |
@@ -288,9 +309,9 @@ Derived: **current LC value** = last amendment value, else `amount`. **LC status
 | ciDate | same | `2026-10-02` | No | |
 | ciAmount | same | `1956447.50` | No (auto) | Read-only: `blQty × PI unitPrice`. |
 
-Rules: BL/CI can be entered only when the SPI has an LC (otherwise the values are cleared). A new shipment is rejected if another shipment with the same vessel name **and** IMO number is not `Discharged`. A shipment needs at least one contract.
+Rules: BL/CI can be entered for **every** SPI, also while its LC is still pending (**changed:** the lock and the clearing of values were removed; the row only shows an "LC pending" tag). The BL qty limit (SPI qty + tolerance %) now applies to every SPI, with or without an LC. A new shipment is rejected if another shipment with the same vessel name **and** IMO number is not `Discharged`. A shipment needs at least one contract.
 
-Derived: total BL qty, total CI amount, list of contract numbers and commodities, contract "pending / completed" (completed = PI, an LC for every SPI, a shipment, and BL no/qty + CI no/amount for every SPI).
+Derived: total BL qty, total import permit qty, total CI amount, list of contract numbers and commodities, contract "pending / completed" (completed = PI, an LC for every SPI, a shipment, and BL no/qty + CI no/amount for every SPI).
 
 - **List:** search, column filters, sorting, CSV export.
 
@@ -304,7 +325,7 @@ Derived: total BL qty, total CI amount, list of contract numbers and commodities
 | buyerName, buyerIrcNo, buyerTinNo, buyerBinNo, sellerName | same | | Derived | From masters. |
 | lcNos, blNos | same | `LC-0526-3401, ...` | Derived | Comma list. |
 | blQty, lcDoneQty, lcPendingQty | same | `55000` | Derived | Totals row at the bottom. |
-| dischargeAgainst + status, dutyPaidQty, dischargePermissionQty, remarks | same | `LOI - Received` | Derived | From shipment contract. |
+| dischargeAgainst + status, dutyPaidQty, dischargePermissionQty, importPermitQty, remarks | same | `LOI - Received` | Derived | From shipment contract. |
 | spiRows: spiNo, spiQty, lcNo, bank, lcDoneQty, current LC value, amendment count, cover note, BL no/date/qty, CI no/amount | `VesselDetailPage.jsx` | | Derived | Single vessel report. |
 | Filters | `VesselReportPage.jsx` | | | Vessel status, commodity, ETA from, ETA to. |
 | Active contracts, contracts without PI | `DashboardPage.jsx` | `3`, `1` | Derived | |
@@ -323,6 +344,9 @@ All lists are plain text values today. Names are unique (not case sensitive). Re
 | insuranceCompanies | same | `Green Delta Insurance PLC` (4 values) | | |
 | lcAmendmentReasons | same | `Value increase, Value decrease, Qty change, Shipment date change, Expiry date change, Other` | | |
 | ports | same | `Chattogram, Bangladesh` (11 values) | | One text "City, Country". |
+| countries | same | `Bangladesh, Brazil, Bulgaria, Canada, India, Romania, Russia, Ukraine` | | New. Contract country. |
+| packagingTypes | same | `Bulk, Container` | | New. Contract packaging. |
+| transportationMethods | same | `Sea, Air, Road, Rail` | | New. Contract transportation method. |
 | vesselTypes | same | `Bulk Carrier, Handysize, Supramax, Ultramax, Panamax, Kamsarmax, Container Ship, General Cargo` | | |
 | vesselStatuses | same | `Not Start Yet, On Loading, Loading Complete, Sailed, Arrived, Discharging, Discharged` | | Order matters. |
 | dischargeStatuses | same | `Pending, Received, Not Required` | | LOI / OBL status. Old codes `PENDING/YES/NO` are mapped to these. |
@@ -334,7 +358,7 @@ All lists are plain text values today. Names are unique (not case sensitive). Re
 | sellers (name) | same | `Santos Grain Trading S.A.` | Yes | Name only. |
 | settings.spiTolerancePct | `services/mock/lookups.js` | `0` | Not used | No screen uses it. Tolerance now comes from the contract. |
 
-Today a master value can be removed even if records use it.
+Today a master value can be removed even if records use it. **Rename** (click a value to edit it) is new: it asks for confirmation and changes the value in the list **and** in every record that uses it (contracts, LCs, PIs, shipments); matching ignores case. Buyers and sellers rename the same way. Ports, sellers and insurance companies can also be added inline from the forms.
 
 ### 3.9 File attachments
 
@@ -367,6 +391,7 @@ Theme mode and menu collapsed state (`store/uiStore.js`), floating button positi
 | Buyer → Contracts | one to many | |
 | Seller → Contracts | one to many | |
 | Currency, Incoterm → Contracts | one to many | |
+| Country, Packaging type, Transportation method → Contracts | one to many | Country and transportation are optional; packaging is required. |
 | Contract → PI | **one to one** (PI optional) | |
 | PI → SPIs | one to many (at least one) | |
 | Port → PIs | one to many, twice | Loading port and discharge port. |
@@ -398,7 +423,7 @@ Seller ┴─< Sales Contract ──1:0..1── PI ──< SPI ──1:0..1─�
 
 | Values | Note |
 |---|---|
-| currencies, incoterms, banks, insurance companies, LC amendment reasons, ports, vessel types | Add, rename, remove in Master Data. |
+| currencies, incoterms, banks, insurance companies, LC amendment reasons, ports, vessel types, **countries, packaging types, transportation methods** | Add, rename, remove in Master Data. |
 | vessel statuses | Needs order, plus flags such as "is default" and "is final", because the code depends on `Not Start Yet` and `Discharged`. |
 | discharge statuses (LOI / OBL) | Needs a default flag (`Pending`). |
 | shipment document types | Needs order, plus a "pinned first" flag for Vessel Nomination. |
@@ -411,7 +436,6 @@ Seller ┴─< Sales Contract ──1:0..1── PI ──< SPI ──1:0..1─�
 | Field | Values |
 |---|---|
 | contract status | `ACTIVE`, `CLOSED` |
-| packaging | `BULK`, `CONTAINER` |
 | LC type | `SIGHT`, `UPAS` (Q5) |
 | discharge against | `LOI`, `OBL`, or empty |
 | assignment status | `active`, `released` |
@@ -432,7 +456,7 @@ Each question has my **proposed default**. If you agree, you can answer "use the
 |---|---|---|
 | Q1 | The mock keeps plain-text passwords and shows them to the System Administrator. Must the database do this? | **No.** Store only a strong hash (bcrypt/argon2). The admin can reset a password but not read it. |
 | Q2 | Do you need tables for login sessions or refresh tokens, and a login log? | Add a small `user_sessions` table and `last_login_at`. |
-| Q3 | Should commodity and origin (country) become master lists? | Keep as text, as in the UI. |
+| Q3 | Should commodity and origin become master lists? | Keep as text, as in the UI. |
 | Q4 | Must SPI No be unique only inside one PI, or in the whole system? | Inside one PI (as the code does). |
 | Q5 | LC type: the form saves `UPAS`, but the server check and sample data use `USANCE`. So the server never enforces payment days for UPAS. Which values are correct? | `SIGHT` and `UPAS` only. |
 | Q6 | Can an LC currency differ from the contract currency? If yes, LC totals compared with contract value need an exchange rate. | Allow it, no exchange rate for now. |
@@ -446,10 +470,12 @@ Each question has my **proposed default**. If you agree, you can answer "use the
 | Q14 | Delete behaviour: the UI says "permanently deleted". Do you want soft delete in the database? | Soft delete (`deleted_at`) for contracts, PIs, LCs, shipments and users; unique rules apply to non-deleted rows only. Master data uses `is_active`. |
 | Q15 | Is this for one company only, or several companies / branches? | One company, no company column. |
 | Q16 | Reports show the buyer's **current** IRC/TIN/BIN. Must old contracts keep the numbers as they were on the contract date? | Show current values (as today). |
-| Q17 | An LC can be deleted while BL/CI data exists for its SPI. Today that data is cleared on the next shipment save. What should the database do? | Block LC delete while BL/CI data exists. |
+| Q17 | BL/CI rows can now exist for an SPI **without an LC** (the lock was removed). Should the database allow that, and what happens if an LC is deleted while BL/CI data exists? | Allow BL/CI rows without an LC. LC delete is **not** blocked by BL/CI data. (This replaces the old proposal; `schema.sql` and `DataBaseTable.md` now follow it.) |
 | Q18 | Is the list of units fixed, and are quantities always in one unit per contract? How many decimals do you need? | One unit per contract; quantity `NUMERIC(18,3)`, money `NUMERIC(18,2)`, unit price `NUMERIC(18,4)`. Note the UI rounds to 2 decimals today. |
 | Q19 | Should the database also enforce cross-row rules (SPI total within tolerance, LC / BL limits) with triggers, or only the backend? | Backend enforces them; the database enforces keys, uniqueness and single-row checks. |
 | Q20 | Do you have existing data to import? | No. Seed lookup values and roles only; you create the first admin user. |
+| Q21 | A contract has both **Origin** (free text) and **Country** (master list, optional). Do they mean the same thing? | Keep both as in the UI: Country is a master FK, Origin stays text. Decide later if one should replace the other. |
+| Q22 | Packaging is a master list now, but "needs per-container qty" works by finding "container" in the name. Should the packaging row carry an explicit flag? | Yes: add a `requires_container_qty` boolean on the packaging table. |
 
 ---
 
@@ -464,3 +490,21 @@ I did not change any code. These matter for the backend.
 | 3 | README mentions an SPI tolerance setting in Master Data; no screen has it. Tolerance comes from the contract. | `README.md`, `services/mock/lookups.js` |
 | 4 | README puts incoterms under Finance & Banking; the code shows them on the Shipment master page. | `features/settings/SettingsPage.jsx` |
 | 5 | Master values and buyers can be removed while still used. The database will block this with foreign keys. | `SettingsPage.jsx` |
+| 6 | The rename rule for countries also renames `pis.origin`, but a PI does not store `origin` (it comes from the contract). That line does nothing. | `services/mock/lookups.js` |
+| 7 | `schema.sql` and `DataBaseTable.md` were brought in line with these changes on 2026-12-02 (country, transportation method and packaging master tables; BL/CI independent of LC). | `schema.sql`, `DataBaseTable.md` |
+
+---
+
+## 8. Changes since the first version of this file
+
+Commits `7f35cf0` to `27ca84e` (2026-12-02), plus gaps found while re-reading the code.
+
+| Area | Change |
+|---|---|
+| All lists | Created By / Created At / Updated By / Updated At added (section 3.0). `deleted_by` added to the database design. |
+| Contract | New optional fields `country`, `transportationMethod`. `packaging` is now a master list. Origin stays free text. |
+| Master Data | New lists: countries, packaging types, transportation methods. Rename with cascade. Inline add for ports, sellers, insurance companies. |
+| Shipment | `importPermitQty` documented (form, view, list, reports). BL/CI no longer locked for SPIs with a pending LC; the BL qty tolerance check applies to all SPIs. |
+| LC | Amendment file is optional. |
+| PI form | Quantity bar shows max qty with tolerance and remaining to max. |
+| Not changed | Roles, permission model, contract assignment, document checklist, the `UPAS` / `USANCE` mismatch (finding 1), hidden fields (`spd`, `docPayment*`). |

@@ -21,7 +21,6 @@ CREATE EXTENSION IF NOT EXISTS pg_trgm;
 -- 1. ENUM types (fixed values that the application logic depends on)
 -- ---------------------------------------------------------------------
 CREATE TYPE contract_status           AS ENUM ('ACTIVE', 'CLOSED');
-CREATE TYPE packaging_type            AS ENUM ('BULK', 'CONTAINER');
 CREATE TYPE lc_type                   AS ENUM ('SIGHT', 'UPAS');
 CREATE TYPE discharge_basis           AS ENUM ('LOI', 'OBL');
 CREATE TYPE payment_acceptance_status AS ENUM ('PENDING', 'ACCEPTED', 'PAID');
@@ -159,6 +158,48 @@ CREATE TABLE ports (
     CONSTRAINT ck_ports_name CHECK (btrim(name) <> '')
 );
 CREATE UNIQUE INDEX uq_ports_name ON ports (lower(name));
+
+CREATE TABLE countries (
+    id          BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    name        VARCHAR(200) NOT NULL,
+    sort_order  INTEGER      NOT NULL DEFAULT 0,
+    is_active   BOOLEAN      NOT NULL DEFAULT TRUE,
+    created_at  TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    updated_at  TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    created_by  BIGINT       REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    updated_by  BIGINT       REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    CONSTRAINT ck_countries_name CHECK (btrim(name) <> '')
+);
+CREATE UNIQUE INDEX uq_countries_name ON countries (lower(name));
+
+-- Packaging types are editable in Master Data. requires_container_qty replaces
+-- the old "name contains container" rule of the frontend (open question Q22).
+CREATE TABLE packaging_types (
+    id                      BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    name                    VARCHAR(200) NOT NULL,
+    requires_container_qty  BOOLEAN      NOT NULL DEFAULT FALSE,
+    sort_order              INTEGER      NOT NULL DEFAULT 0,
+    is_active               BOOLEAN      NOT NULL DEFAULT TRUE,
+    created_at              TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    updated_at              TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    created_by              BIGINT       REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    updated_by              BIGINT       REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    CONSTRAINT ck_packaging_types_name CHECK (btrim(name) <> '')
+);
+CREATE UNIQUE INDEX uq_packaging_types_name ON packaging_types (lower(name));
+
+CREATE TABLE transportation_methods (
+    id          BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    name        VARCHAR(200) NOT NULL,
+    sort_order  INTEGER      NOT NULL DEFAULT 0,
+    is_active   BOOLEAN      NOT NULL DEFAULT TRUE,
+    created_at  TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    updated_at  TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    created_by  BIGINT       REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    updated_by  BIGINT       REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    CONSTRAINT ck_transportation_methods_name CHECK (btrim(name) <> '')
+);
+CREATE UNIQUE INDEX uq_transportation_methods_name ON transportation_methods (lower(name));
 
 CREATE TABLE banks (
     id          BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -321,12 +362,14 @@ CREATE TABLE sales_contracts (
     incoterm_id        BIGINT          NOT NULL REFERENCES incoterms (id)  ON DELETE RESTRICT ON UPDATE RESTRICT,
     commodity          VARCHAR(200)    NOT NULL,
     origin             VARCHAR(200)    NOT NULL,
-    total_qty          NUMERIC(18,3)   NOT NULL,
+    country_id         BIGINT          REFERENCES countries (id)             ON DELETE RESTRICT ON UPDATE RESTRICT,
+    transportation_method_id BIGINT    REFERENCES transportation_methods (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    total_qty         NUMERIC(18,3)   NOT NULL,
     unit_id            BIGINT          NOT NULL REFERENCES units (id)      ON DELETE RESTRICT ON UPDATE RESTRICT,
     unit_price         NUMERIC(18,4)   NOT NULL,
     currency_id        BIGINT          NOT NULL REFERENCES currencies (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     total_price        NUMERIC(18,2)   GENERATED ALWAYS AS (round(total_qty * unit_price, 2)) STORED,
-    packaging          packaging_type  NOT NULL DEFAULT 'BULK',
+    packaging_type_id  BIGINT          NOT NULL REFERENCES packaging_types (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     per_container_qty  NUMERIC(18,3),
     shipment_from      DATE            NOT NULL,
     shipment_to        DATE            NOT NULL,
@@ -341,10 +384,9 @@ CREATE TABLE sales_contracts (
     CONSTRAINT ck_sales_contracts_tolerance CHECK (tolerance_pct >= 0 AND tolerance_pct <= 100),
     CONSTRAINT ck_sales_contracts_total_qty CHECK (total_qty > 0),
     CONSTRAINT ck_sales_contracts_unit_price CHECK (unit_price > 0),
-    CONSTRAINT ck_sales_contracts_packaging CHECK (
-        (packaging = 'CONTAINER' AND per_container_qty IS NOT NULL AND per_container_qty > 0)
-        OR (packaging = 'BULK' AND per_container_qty IS NULL)
-    ),
+    -- Whether per_container_qty is required depends on packaging_types.requires_container_qty
+    -- (checked by trigger trg_sales_contracts_container_qty, because a CHECK cannot read another table).
+    CONSTRAINT ck_sales_contracts_per_container CHECK (per_container_qty IS NULL OR per_container_qty > 0),
     CONSTRAINT ck_sales_contracts_shipment_period CHECK (shipment_to >= shipment_from)
 );
 CREATE UNIQUE INDEX uq_sales_contracts_contract_no ON sales_contracts (lower(contract_no)) WHERE deleted_at IS NULL;
@@ -353,6 +395,9 @@ CREATE INDEX ix_sales_contracts_seller_id     ON sales_contracts (seller_id);
 CREATE INDEX ix_sales_contracts_incoterm_id   ON sales_contracts (incoterm_id);
 CREATE INDEX ix_sales_contracts_unit_id       ON sales_contracts (unit_id);
 CREATE INDEX ix_sales_contracts_currency_id   ON sales_contracts (currency_id);
+CREATE INDEX ix_sales_contracts_country_id    ON sales_contracts (country_id);
+CREATE INDEX ix_sales_contracts_transport_id  ON sales_contracts (transportation_method_id);
+CREATE INDEX ix_sales_contracts_packaging_id  ON sales_contracts (packaging_type_id);
 CREATE INDEX ix_sales_contracts_created_by    ON sales_contracts (created_by);
 CREATE INDEX ix_sales_contracts_status        ON sales_contracts (status) WHERE deleted_at IS NULL;
 CREATE INDEX ix_sales_contracts_contract_date ON sales_contracts (contract_date DESC) WHERE deleted_at IS NULL;
@@ -800,35 +845,29 @@ CREATE TRIGGER trg_shipment_contracts_soft_delete
     FOR EACH ROW WHEN (OLD.deleted_at IS NULL AND NEW.deleted_at IS NOT NULL)
     EXECUTE FUNCTION shipment_contracts_cascade_soft_delete();
 
--- 10.5 An LC cannot be deleted while BL / CI data exists for its SPI.
-CREATE FUNCTION letters_of_credit_block_delete() RETURNS trigger
+-- 10.5 per_container_qty is required (> 0) when the packaging type needs it, and must be empty otherwise.
+--      (An LC may now be deleted while BL/CI data exists: BL/CI no longer depends on an open LC.)
+CREATE FUNCTION sales_contracts_check_container_qty() RETURNS trigger
 LANGUAGE plpgsql AS $$
+DECLARE
+    needs_qty BOOLEAN;
 BEGIN
-    IF EXISTS (
-        SELECT 1 FROM bl_ci_records r
-        WHERE r.spi_id = OLD.spi_id
-          AND r.deleted_at IS NULL
-          AND num_nonnulls(r.bl_no, r.bl_date, r.bl_qty, r.ci_no, r.ci_date, r.ci_amount) > 0
-    ) THEN
-        RAISE EXCEPTION 'LC % cannot be deleted: BL/CI data exists for its SPI', OLD.lc_no
-            USING ERRCODE = 'restrict_violation';
+    SELECT requires_container_qty INTO needs_qty FROM packaging_types WHERE id = NEW.packaging_type_id;
+    IF needs_qty AND (NEW.per_container_qty IS NULL OR NEW.per_container_qty <= 0) THEN
+        RAISE EXCEPTION 'Per container qty is required for this packaging type'
+            USING ERRCODE = 'check_violation';
     END IF;
-    IF TG_OP = 'DELETE' THEN
-        RETURN OLD;
+    IF NOT needs_qty AND NEW.per_container_qty IS NOT NULL THEN
+        RAISE EXCEPTION 'Per container qty must be empty for this packaging type'
+            USING ERRCODE = 'check_violation';
     END IF;
     RETURN NEW;
 END;
 $$;
 
-CREATE TRIGGER trg_letters_of_credit_block_soft_delete
-    BEFORE UPDATE OF deleted_at ON letters_of_credit
-    FOR EACH ROW WHEN (OLD.deleted_at IS NULL AND NEW.deleted_at IS NOT NULL)
-    EXECUTE FUNCTION letters_of_credit_block_delete();
-
-CREATE TRIGGER trg_letters_of_credit_block_delete
-    BEFORE DELETE ON letters_of_credit
-    FOR EACH ROW WHEN (OLD.deleted_at IS NULL)
-    EXECUTE FUNCTION letters_of_credit_block_delete();
+CREATE TRIGGER trg_sales_contracts_container_qty
+    BEFORE INSERT OR UPDATE OF packaging_type_id, per_container_qty ON sales_contracts
+    FOR EACH ROW EXECUTE FUNCTION sales_contracts_check_container_qty();
 
 -- 10.6 Renaming a contract also updates the number on its active assignment.
 CREATE FUNCTION sales_contracts_sync_assignment_no() RETURNS trigger
@@ -948,6 +987,16 @@ INSERT INTO units (code, sort_order) VALUES
 INSERT INTO incoterms (code, sort_order) VALUES
     ('FOB', 1), ('CFR', 2), ('CIF', 3), ('CIP', 4), ('CPT', 5),
     ('DAP', 6), ('DDP', 7), ('EXW', 8), ('FAS', 9), ('FCA', 10);
+
+INSERT INTO countries (name, sort_order) VALUES
+    ('Bangladesh', 1), ('Brazil', 2), ('Bulgaria', 3), ('Canada', 4),
+    ('India', 5), ('Romania', 6), ('Russia', 7), ('Ukraine', 8);
+
+INSERT INTO packaging_types (name, requires_container_qty, sort_order) VALUES
+    ('Bulk', FALSE, 1), ('Container', TRUE, 2);
+
+INSERT INTO transportation_methods (name, sort_order) VALUES
+    ('Sea', 1), ('Air', 2), ('Road', 3), ('Rail', 4);
 
 INSERT INTO banks (name, sort_order) VALUES
     ('Sonali Bank PLC', 1),
