@@ -186,13 +186,13 @@ Reusable building blocks (use these instead of ad-hoc markup):
 - **Date format:** stored as ISO `YYYY-MM-DD`, displayed as `DD-MMM-YYYY` (`utils/format.js`). Quantities and money are formatted through `fmtQty` / `fmtMoney`.
 
 ### Form field reference
-**Sales Contract** — Contract No, Contract Date, Buyer (master), Seller (master, add inline), Incoterms, Tolerance %, Commodity, Origin, Total Qty, Unit (MT/KG/LTR/PCS), Unit Price, Currency, Packaging (Bulk/Container), Per-container Qty (container only), Shipment From/To, Status (Active/Closed), Remarks, Documents. *Total price = qty × unit price (auto).*
+**Sales Contract** — Contract No, Contract Date, Buyer (master), Seller (master, add inline), Incoterms, Tolerance %, Commodity, Origin, Country (master, optional), Transportation Method (master, optional), Total Qty, Unit (MT/KG/LTR/PCS), Unit Price, Currency, Packaging (master), Per-container Qty (when the packaging name contains "container"), Shipment From/To, Status (Active/Closed), Remarks, Documents. *Total price = qty × unit price (auto).*
 
-**PI / SPI** — Sales Contract, PI No, SPI Date, SPI Validity, SPI Unit Price, Port of Loading, Port of Discharge, PI documents; repeating SPI rows (SPI No, Qty; amount auto-calculated). Live total-vs-contract bar with tolerance.
+**PI / SPI** — Sales Contract, PI No, PI Date, PI Validity, PI Unit Price, Port of Loading, Port of Discharge, PI documents; repeating SPI rows (SPI No, Qty; amount auto-calculated). Live total-vs-contract bar with tolerance.
 
-**Letter of Credit** — LC Type (Sight / Upas), Payment Duration (days, required for Upas), Bank, Sales Contract; repeating LC rows: SPI, LC No, Issue Date, Expiry Date, LC Done Qty, LC Amount, Currency, Insurance Cover Note No, LC documents, **amendments** (date, value, remarks, mandatory file).
+**Letter of Credit** — LC Type (Sight / Upas), Payment Duration (days, required for Upas), Bank, Sales Contract; repeating LC rows: SPI, LC No, Issue Date, Expiry Date, LC Done Qty, LC Amount (auto), Currency (from the contract, read-only), Insurance Cover Note No, Insurance Company, LC documents, **amendments** (date, new value, reasons, new shipment date, new expiry date, charge, remarks, optional file).
 
-**Shipment** — Vessel Name, Vessel Type, IMO No, Flag, Shipper, Consignee, Notify Party, Port of Registry, Load Port, Hold/Hatch, Demurrage Rate, Vessel Status, ETA, ETC, Sailing Date; **document checklist** (Document type + file(s)); repeating contract blocks: Contract, Discharge Against (LOI / OBL) with status, Duty-paid Qty, Discharge-permission Qty, Remarks, and per-SPI **BL** (No, Date, Qty) and **CI** (No, Date, Amount).
+**Shipment** — Vessel Name, Vessel Type, IMO No, Flag, Shipper, Consignee, Notify Party, Port of Registry, Load Port, Hold/Hatch, Demurrage Rate, Vessel Status, ETA, ETC, Sailing Date; **document checklist** (Document type + file(s)); repeating contract blocks: Contract, Discharge Against (LOI / OBL) with status, Duty-paid Qty, Discharge-permission Qty, Import Permit Qty, Remarks, and per-SPI **BL** (No, Date, Qty) and **CI** (No, Date, Amount).
 
 **User** — User Name, User ID, Password, Role, Active switch, module × action permission checkboxes.
 
@@ -202,6 +202,7 @@ Reusable building blocks (use these instead of ad-hoc markup):
 `components/DataGrid.jsx` wraps **AG Grid Community (Quartz theme)** and is used for every list and the vessel report:
 - Quick search box, per-column filters, sorting, pagination.
 - **CSV export** (`exportFileName`).
+- Audit columns (Created By / At, Updated By / At) through `auditCols()`; the PI and LC lists show the same in their own tables.
 - Pinned **Actions** column — View / Edit / Delete (Delete asks for confirmation). Edit/Delete are hidden for rows flagged `canModify: false`.
 - Helper column builders `numCol`, `dateCol`; pinned bottom **total rows**.
 - Theme-aware (light/dark) via `agGridTheme.css` — teal accents (`#13A89E`), row hover tint, zebra rows.
@@ -229,31 +230,31 @@ Reusable building blocks (use these instead of ad-hoc markup):
 ## Application features
 
 ### Dashboard
-KPI cards (contracts, LCs, shipments, pending LC quantity), list of **LC expiring within 15 days**, pending-quantity overview, quick-action buttons, vessel summary. Cards are clickable shortcuts to their lists.
+KPI cards (contracts, LCs, shipments, pending LC quantity), list of **LC expiring within 15 days**, pending-quantity overview, quick-action buttons, vessels by status and upcoming arrivals. Cards are clickable shortcuts to their lists.
 
 ### Sales Contract
 - Create / edit / view / delete contracts with commodity, quantity, price (auto total), tolerance, packaging, shipment window, status and documents.
 - Buyer and seller chosen from master data (sellers can be added inline).
 - Contract list grid with search, filters, CSV export; view page with information, commodity & price, documents and ownership (assigned user).
-- Delete is blocked while a PI or vessel is linked.
+- Delete also removes the contract's PI, SPIs, LCs, BL/CI data and its part of any shipment, after a warning.
 
 ### Proforma Invoice (PI / SPI)
-- One PI per contract; multiple SPIs (number + quantity, amount auto-calculated).
+- One PI per contract; multiple SPIs (number + quantity, amount auto-calculated). SPI numbers are unique across all PIs.
 - Live **SPI total vs contract quantity** bar honouring the configurable tolerance.
 - PI documents; list / view / edit / delete; delete blocked when an SPI has an LC.
 
 ### Letter of Credit
-- Open one or several LCs per contract against its SPIs, with bank, type (Sight/Upas), payment duration, issue / expiry, done qty, amount, currency, insurance cover note and documents.
-- **Amendments** with date, new value, remarks and a mandatory file; latest value is the effective LC value.
-- Derived status: **Active / Expiring (≤ 15 days) / Expired**.
+- Open one or several LCs per contract against its SPIs, with bank, type (Sight/Upas), payment duration, issue / expiry, done qty, amount, insurance cover note, insurance company and documents. Currency always follows the contract.
+- **Amendments** with date, new value, reasons, new shipment / expiry date, charge, remarks and an optional file; latest value is the effective LC value, latest new expiry date is the current expiry.
+- Derived status from the current expiry date: **Active / Expiring (≤ 15 days) / Expired**.
 - LC pending quantity per contract; contract-level LC view (`/lc/contract/:id`); detail view with amendment history.
 - Quantity and amount checks against SPI **plus contract tolerance**.
 - Shipment can be created straight from the LC / contract detail view.
 
 ### Shipment
 - Vessel particulars (name, type, IMO, flag, registry, hold/hatch, demurrage rate, status) and voyage dates (ETA, ETC, sailing date).
-- One vessel carries many contracts; per contract: Discharge Against **LOI / OBL** with status, duty-paid qty, discharge-permission qty and remarks.
-- Per-SPI **Bill of Lading** and **Commercial Invoice** capture; BL qty validated against SPI qty + tolerance; LC-pending BL fields are read-only until the LC exists.
+- One vessel carries many contracts; per contract: Discharge Against **LOI / OBL** with status, duty-paid qty, discharge-permission qty, import permit qty and remarks.
+- Per-SPI **Bill of Lading** and **Commercial Invoice** capture, also while the SPI's LC is pending (the row shows an "LC pending" tag); BL qty validated against SPI qty + tolerance; CI amount = BL qty × PI unit price.
 - **Document checklist** driven by master data (Vessel Nomination always first) with file uploads and an uploaded/total counter.
 - List, view, edit, delete with duplicate-contract protection.
 
@@ -262,14 +263,14 @@ KPI cards (contracts, LCs, shipments, pending LC quantity), list of **LC expirin
 - **Single Vessel Report** — drill-down with seller & buyer, vessel particulars, voyage schedule, cargo summary and the full SPI → LC → BL → CI breakdown, printable.
 
 ### Administration
-- **Users** (Admin / System Administrator): create, edit, activate/deactivate, delete users; assign role; **permission checkbox grid**; **Assign / transfer contracts** to users; assignment history; plain-text password visible to System Administrator only (mock-phase decision).
+- **Users:** the System Administrator creates, edits, activates/deactivates and deletes users (soft delete, so a deleted User ID cannot be reused), assigns roles and sets the **permission checkbox grid**. Admins can open the page to **assign / transfer contracts**. Assignment history is kept. Plain-text passwords are visible to the System Administrator only.
 - **Master Data** (permission `settings`):
-  - *Finance & Banking* — currencies, incoterms, banks, SPI tolerance setting.
-  - *Shipment* — ports, vessel types, vessel statuses, LOI/OBL statuses.
+  - *Finance & Banking* — currencies, banks, insurance companies, LC amendment reasons.
+  - *Shipment* — ports, countries, packaging types, transportation methods, vessel types, vessel statuses, incoterms, LOI/OBL statuses.
   - *Document Types* — shipment checklist documents (ordered).
   - *Organizations* — buyers (name, IRC, TIN, BIN) and sellers.
   - *Demo Data* — reset to sample data (System Administrator only).
-  - Rename propagates to existing records; lookups can be added, edited, removed.
+  - Lookups can be added, renamed and removed. Rename propagates to existing records. Removing a value that is in use is not blocked yet.
 
 ### General
 Light/dark theme, collapsible navigation, responsive layout, unsaved-changes warning, confirm dialogs for destructive actions, toast notifications, printable reports, 404 and route-error pages.
@@ -279,15 +280,19 @@ Light/dark theme, collapsible navigation, responsive layout, unsaved-changes war
 ## Business rules
 Enforced in `utils/calc.js`, the Zod schemas, and the mock services (the backend must repeat them):
 - Vessel 1 ─< n Contracts; each contract ships on one vessel.
-- Contract 1 ─ 1 PI ─< n SPIs; Σ SPI qty must equal contract qty (± tolerance %).
-- Each SPI has 1 LC (with amendments; each amendment needs a file), 1 insurance cover note, 1 BL and 1 CI.
+- Contract 1 ─ 1 PI ─< n SPIs; Σ SPI qty must equal contract qty (± tolerance %). SPI No is unique across all PIs.
+- Each SPI has at most 1 LC (with amendments; files optional), 1 BL and 1 CI. BL/CI do not need an LC.
+- Each LC has one insurance cover note and uses the contract currency.
+- Total contract qty cannot change once a PI exists.
 - LC done qty / amount ≤ SPI qty / amount **+ contract tolerance %**; BL qty ≤ SPI qty + tolerance %.
 - Duty-paid qty and discharge-permission qty cannot exceed total BL qty.
 - LC pending qty = contract qty − Σ LC done qty (never negative).
 - Total price = qty × unit price; SPI amount = SPI qty × SPI unit price.
-- LC status from expiry date: Active / Expiring (≤ 15 days) / Expired.
+- LC status from the current expiry date (latest amended one, else original): Active / Expiring (≤ 15 days) / Expired.
 - **Contract assignment:** each contract has one assigned user (transferable). Only that user, an Admin or the System Administrator can create/edit/delete the contract and its PI, LC and shipment; everyone else is view-only (guard `assertCanModifyContract` in `services/mock/core.js`, `canModify` flag on API rows). History is kept in `contractAssignmentHistory`.
-- **Delete guards:** contract with PI or vessel; PI with LCs; SPI with LC.
+- **Contract no:** unique (case ignored). On rename, a no reserved for someone else is rejected, and a `USER` can only change to a no reserved for them.
+- **Contract delete cascades:** PI, SPIs, LCs, BL/CI and the contract's part of a shipment (the shipment goes only if no contract is left). The contract no stays reserved for the assigned user.
+- **Delete guards:** PI with LCs; SPI with LC.
 
 ---
 
@@ -299,7 +304,9 @@ All data goes through `src/services/api/index.js`.
 - Passwords are hashed with SHA-256 for the mock only; real hashing belongs on the backend.
 
 ### Backend hand-off
-Add `src/services/http/*` exposing the same function signatures and export it from `services/api/index.js` when `VITE_API_MODE=http`. Pages and hooks do not change. The backend must additionally implement authentication/authorization, the business rules above, file storage, and return `canModify` on rows. Permission payload shape: `{ [moduleKey]: { view, create, edit, delete } }`.
+The database design is in [`ProjectOverview.md`](ProjectOverview.md), [`DataBaseTable.md`](DataBaseTable.md) and [`schema.sql`](schema.sql). Section 12 of `DataBaseTable.md` lists the server rules and the frontend changes needed with the backend (for example, master data sent as IDs).
+
+Add `src/services/http/*` exposing the same function signatures and export it from `services/api/index.js` when `VITE_API_MODE=http`. Pages and hooks need only the changes listed in section 12. The backend must additionally implement authentication/authorization, the business rules above, file storage, and return `canModify` on rows. Permission payload shape: `{ [moduleKey]: { view, create, edit, delete } }`.
 
 ---
 

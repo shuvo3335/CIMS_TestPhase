@@ -1,4 +1,4 @@
-import { repos, delay, ApiError, eqi, findActiveAssignment, assertPrivileged } from './core';
+import { repos, delay, ApiError, eqi, findActiveAssignment, assertPrivileged, isPrivileged } from './core';
 import { readJSON, writeJSON } from '../storage';
 import { useAuthStore } from '@/store/authStore';
 import { ROLES } from '@/utils/constants';
@@ -164,18 +164,40 @@ export function linkAssignmentOnCreate(contract) {
     .forEach((h) => repos.contractAssignmentHistory.update(h.id, { salesContractId: contract.id }));
 }
 
-/** Keeps the stored no in sync when an admin renames a contract. */
-export function syncAssignmentContractNo(contract) {
-  const a = findActiveAssignment({ contractId: contract.id });
-  if (a && a.contractNo !== contract.contractNo) repos.contractAssignments.update(a.id, { contractNo: contract.contractNo });
+/**
+ * Called by contracts.update before a no is changed. A no reserved for someone else cannot be taken,
+ * and (as on create) a non-admin can only use a no reserved for them.
+ */
+export function assertCanRenameContract(contract, newNo) {
+  if (eqi(contract.contractNo, newNo)) return;
+  const user = me();
+  const reserved = findActiveAssignment({ contractNo: newNo });
+  const owner = findActiveAssignment({ contractId: contract.id });
+  if (reserved && reserved.assignedTo !== owner?.assignedTo) {
+    throw new ApiError(`Contract No "${newNo}" is reserved for ${nameOf(reserved.assignedTo)}`, 409, 'contractNo');
+  }
+  if (!isPrivileged(user) && reserved?.assignedTo !== user?.id) {
+    throw new ApiError('This contract no is not assigned to you. Ask an Admin to assign it first.', 403, 'contractNo');
+  }
 }
 
-/** A deleted contract no longer needs an owner. */
-export function releaseForContract(contract) {
+/** Keeps the stored no in sync when a contract is renamed. */
+export function syncAssignmentContractNo(contract) {
   const a = findActiveAssignment({ contractId: contract.id });
   if (!a) return;
-  repos.contractAssignments.update(a.id, { status: 'released' });
-  log('RELEASE', { contractNo: contract.contractNo, salesContractId: contract.id, from: a.assignedTo });
+  // Renamed to a no already reserved for the same owner: drop the reservation, one active row per no.
+  const reserved = findActiveAssignment({ contractNo: contract.contractNo });
+  if (reserved) {
+    repos.contractAssignments.update(reserved.id, { status: 'released' });
+    log('RELEASE', { contractNo: contract.contractNo, salesContractId: contract.id, from: reserved.assignedTo });
+  }
+  if (a.contractNo !== contract.contractNo) repos.contractAssignments.update(a.id, { contractNo: contract.contractNo });
+}
+
+/** A deleted contract's no stays reserved for its owner, so it can be created again. */
+export function reserveForContract(contract) {
+  const a = findActiveAssignment({ contractId: contract.id });
+  if (a) repos.contractAssignments.update(a.id, { salesContractId: null, contractNo: contract.contractNo });
 }
 
 /** Deactivating/deleting a user unassigns their contracts; they become admin-only. */

@@ -1,12 +1,12 @@
 # CIMS: Project Overview (Step 1)
 
-> **Last updated:** 2026-12-02, after commit `27ca84e`. This version adds what changed since the first write-up: audit stamps on every record, Country / Transportation Method / Packaging master lists, Import Permit Qty, optional amendment files, and BL/CI entry without an open LC. See section 8.
+> **Last updated:** 2026-12-07. The open questions are decided (section 6), and the text follows the working copy after commit `d35e2f1`, including changes not committed yet. See section 8.
 
 This file describes what the frontend code does and every data field it uses. It is the input for the database design (Step 2 and Step 3).
 
-- **Source:** the current working copy of `cims-frontend` (branch `main`, clean at the time of writing).
+- **Source:** the current working copy of `cims-frontend` (branch `main`).
 - **File paths** are relative to `cims-frontend/src/` unless noted.
-- **Assumption** marks a guess. **Q1, Q2, ...** point to the open questions in section 6.
+- **Assumption** marks a guess. **Q1, Q2, ...** point to the questions and decisions in section 6.
 - Where `README.md` and the code disagree, this file follows the code (see section 7).
 
 ---
@@ -106,7 +106,7 @@ The mock repository (`services/mock/core.js`) stamps these on **every** row of e
 | Field name | Where found | Sample value | Required? | Notes |
 |---|---|---|---|---|
 | id | `services/mock/seed.js` | `u_admin` | Auto | Internal ID. |
-| userId | `features/users/UserFormDialog.jsx`, `auth/LoginPage.jsx` | `admin` | Yes | Login name. Min 3. Only letters, numbers, `.`, `-`, `_`. Unique, not case sensitive. |
+| userId | `features/users/UserFormDialog.jsx`, `auth/LoginPage.jsx` | `admin` | Yes | Login name. Min 3. Only letters, numbers, `.`, `-`, `_`. Unique, not case sensitive. In the database it is the primary key of `users` (`user_id`), so a deleted login ID cannot be used again. |
 | name | `UserFormDialog.jsx` | `Commercial Officer` | Yes | Min 2 characters. |
 | password | `UserFormDialog.jsx`, `services/mock/authUsers.js` | `user123` | Yes on create | Min 6. Blank on edit keeps the old one. The mock stores it as plain text **and** as a hash (Q1). |
 | passwordHash | `services/mock/authUsers.js` | SHA-256 hex | Auto | Mock only. The real backend needs a strong hash. |
@@ -139,13 +139,13 @@ Rules: at least one active System Administrator must remain; a user cannot delet
 | history.doneBy / doneByName | `assignments.js` | user ID / `System` | No | |
 | history.doneAt | `ContractOwnership.jsx` | timestamp | Auto | History is sorted newest first. |
 
-Rules: one **active** assignment per contract (or per contract number). A non-admin can create a contract only with a number reserved for them. Deleting a contract, deleting a user or disabling a user releases the assignment. History is never removed.
+Rules: one **active** assignment per contract (or per contract number). A non-admin can create a contract, or change a contract's number, only with a number reserved for them. Nobody can rename a contract to a number reserved for another user. Deleting a user or disabling a user releases the assignment. Deleting a contract keeps its number reserved for the assigned user, so it can be created again. History is never removed.
 
 ### 3.3 Sales Contract
 
 | Field name | Where found | Sample value | Required? | Notes |
 |---|---|---|---|---|
-| contractNo | `features/contracts/schema.js` | `NGI/BW/2026/001` | Yes | Max 60. Unique, not case sensitive. |
+| contractNo | `features/contracts/schema.js` | `NGI/BW/2026/001` | Yes | Max 60. Unique, not case sensitive. In the database it is the primary key of `sales_contracts`; a deleted number can be created again. |
 | date | `contracts/schema.js` | `2026-08-10` | Yes | Contract date. Default today. |
 | status | `utils/constants.js` | `ACTIVE` | Yes | `ACTIVE` ("Active / Running"), `CLOSED`. |
 | buyer | `ContractFormPage.jsx` | `NGI Foods Ltd.` | Yes | Selected from buyer master. Stored as name text today. |
@@ -174,7 +174,7 @@ Display only on contract screens (derived, do not store): `piId`, `piNo`, `spiCo
 IRC / TIN / BIN shown on the form come from the buyer master.
 
 - **List:** search all columns, column filters, sorting, paging (20 per page), CSV export.
-- **Delete rule:** blocked while a PI or a shipment is linked.
+- **Delete rule:** deleting a contract also deletes its PI, SPIs, LCs, BL/CI data and its part of any shipment. A shipment is deleted only when no other contract is on it. The user is warned first.
 
 ### 3.4 Proforma Invoice (PI) and SPI
 
@@ -197,7 +197,7 @@ IRC / TIN / BIN shown on the form come from the buyer master.
 | Field name | Where found | Sample value | Required? | Notes |
 |---|---|---|---|---|
 | id | `services/mock/pis.js` | `spi_bw_1` | Auto | LC and BL/CI link to this ID. |
-| spiNo | `pi/schema.js` | `PI-ATB-2026-118/1` | Yes | Max 60. Unique inside one PI (Q4). Suggested as `<piNo>/<n>`. |
+| spiNo | `pi/schema.js` | `PI-ATB-2026-118/1` | Yes | Max 60. Unique across all PIs, not case sensitive (Q4). Suggested as `<piNo>/<n>`. |
 | qty | `pi/schema.js` | `8000` | Yes | More than 0. |
 | amount | `utils/calc.js` | `1960000.00` | Auto | `qty × PI unitPrice`. |
 
@@ -218,7 +218,7 @@ The form opens several LCs at once. `lcType`, `paymentDurationDays`, `bank` and 
 | contractId | `features/lc/schema.js` | `sc_bw001` | Yes | Contract must have a PI. |
 | piId | `services/mock/lcs.js` | `pi_bw001` | Auto | From the contract. |
 | spiId | `lc/schema.js` | `spi_bw_1` | Yes | **One LC per SPI.** |
-| lcType | `utils/constants.js` | `SIGHT` | Yes | `SIGHT` (Sight LC), `UPAS` (Upas LC). Old code and sample data also use `USANCE` (Q5). |
+| lcType | `utils/constants.js` | `SIGHT` | Yes | `SIGHT` (Sight LC), `UPAS` (Upas LC) (Q5). Old stored `USANCE` values are changed to `UPAS` on load. |
 | paymentDurationDays | `lc/schema.js` | `180` | If `UPAS` | Days. Optional for Sight. |
 | bank | `lc/schema.js` | `Sonali Bank PLC` | Yes | Master list. |
 | lcNo | `lc/schema.js` | `LC-0526-3401` | Yes | Max 60. Unique, not case sensitive. |
@@ -226,7 +226,7 @@ The form opens several LCs at once. `lcType`, `paymentDurationDays`, `bank` and 
 | expiryDate | `lc/schema.js` | `2026-12-31` | Yes | Must be **after** issue date. |
 | doneQty | `lc/schema.js` | `8000` | Yes | More than 0. Max = SPI qty + tolerance %. |
 | amount | `LCFormPage.jsx` | `1960000.00` | Yes (auto) | Read-only: `doneQty × PI unitPrice`. Max = SPI amount + tolerance %. Original LC value. |
-| currency | `lc/schema.js` | `USD` | Yes | Master list. Default = contract currency (Q6). |
+| currency | `LCFormPage.jsx`, `services/mock/lcs.js` | `USD` | Auto | Always the contract currency, read-only (Q6). Not an LC column in the database. |
 | insuranceCoverNoteNo | `lc/schema.js` | `ICN/2026/7701` | Yes | Max 60. |
 | insuranceCompany | `lc/schema.js` | `Green Delta Insurance PLC` | Yes | Max 120. Master list; can be added inline. |
 | files | `lc/schema.js` | `LC-0526-3401.pdf` | No | LC documents. |
@@ -247,7 +247,7 @@ The form opens several LCs at once. `lcType`, `paymentDurationDays`, `bank` and 
 | remarks | `lc/schema.js` | `Shipment period extended by 10 days` | No | Max 500. |
 | files | `lc/schema.js` | `LC-0526-3401 Amendment 1.pdf` | No | **Changed:** optional now (was required). The service check was removed too. |
 
-Derived: **current LC value** = last amendment value, else `amount`. **LC status** from `expiryDate`: `EXPIRED` (past), `EXPIRING` (15 days or less), `ACTIVE`. LC pending qty = contract qty − sum of `doneQty` (never below 0). Contract value, opened value and remaining value.
+Derived: **current LC value** = last amendment value, else `amount`. **Current expiry date** = last amendment `newExpiryDate`, else `expiryDate` (the original is kept, Q7). **LC status** from the current expiry date: `EXPIRED` (past), `EXPIRING` (15 days or less), `ACTIVE`. LC pending qty = contract qty − sum of `doneQty` (never below 0). Contract value, opened value and remaining value.
 
 - **List search:** contract no, buyer, seller, commodity, LC no, SPI no, bank. Filter by contract (`?contract=`).
 
@@ -396,7 +396,7 @@ Theme mode and menu collapsed state (`store/uiStore.js`), floating button positi
 | PI → SPIs | one to many (at least one) | |
 | Port → PIs | one to many, twice | Loading port and discharge port. |
 | SPI → LC | **one to one** (LC optional) | |
-| Bank, Insurance company, Currency → LCs | one to many | |
+| Bank, Insurance company → LCs | one to many | LC currency comes from the contract. |
 | LC → Amendments | one to many | Ordered. |
 | Amendment ↔ Amendment reasons | **many to many** | Multi-select. |
 | Shipment ↔ Contracts | one shipment has many contracts; a contract has **at most one** shipment | The link holds discharge and quantity data. |
@@ -448,9 +448,11 @@ LC status, contract pending/completed, current LC value, totals, LC pending qty,
 
 ---
 
-## 6. Open questions
+## 6. Questions and decisions
 
-Each question has my **proposed default**. If you agree, you can answer "use the defaults".
+All questions are decided. **Section 6.1 is final.** Where it differs from a proposed default below (for example Q1, Q4 and Q6), the decision applies.
+
+The table below keeps the original questions as asked.
 
 | # | Question | Proposed default |
 |---|---|---|
@@ -467,7 +469,7 @@ Each question has my **proposed default**. If you agree, you can answer "use the
 | Q11 | Will a contract ever ship on more than one vessel (partial shipments), or an SPI have several BLs, CIs or LCs? This changes the keys a lot. | Keep current rules: one vessel per contract, one LC / BL / CI per SPI. I will design so these limits are single constraints that are easy to remove. |
 | Q12 | Where will uploaded files be stored: server disk / cloud storage, or inside PostgreSQL (`bytea`)? | Disk or cloud storage; the database keeps metadata and a storage path. |
 | Q13 | Should vessels be a master table (one row per IMO) separate from voyages/shipments? | Keep vessel details on the shipment, because name, flag and type can change between voyages. |
-| Q14 | Delete behaviour: the UI says "permanently deleted". Do you want soft delete in the database? | Soft delete (`deleted_at`) for contracts, PIs, LCs, shipments and users; unique rules apply to non-deleted rows only. Master data uses `is_active`. |
+| Q14 | Delete behaviour: the UI says "permanently deleted". Do you want soft delete in the database? | Soft delete (`deleted_at`) for contracts, PIs, LCs, shipments and users; unique rules apply to non-deleted rows only (except contract no and user ID, which are primary keys). Master data uses `is_active`. |
 | Q15 | Is this for one company only, or several companies / branches? | One company, no company column. |
 | Q16 | Reports show the buyer's **current** IRC/TIN/BIN. Must old contracts keep the numbers as they were on the contract date? | Show current values (as today). |
 | Q17 | BL/CI rows can now exist for an SPI **without an LC** (the lock was removed). Should the database allow that, and what happens if an LC is deleted while BL/CI data exists? | Allow BL/CI rows without an LC. LC delete is **not** blocked by BL/CI data. (This replaces the old proposal; `schema.sql` and `DataBaseTable.md` now follow it.) |
@@ -477,21 +479,50 @@ Each question has my **proposed default**. If you agree, you can answer "use the
 | Q21 | A contract has both **Origin** (free text) and **Country** (master list, optional). Do they mean the same thing? | Keep both as in the UI: Country is a master FK, Origin stays text. Decide later if one should replace the other. |
 | Q22 | Packaging is a master list now, but "needs per-container qty" works by finding "container" in the name. Should the packaging row carry an explicit flag? | Yes: add a `requires_container_qty` boolean on the packaging table. |
 
+### 6.1 My decisions
+
+Section numbers in this table (1.5, 1.7, 12) refer to [`DataBaseTable.md`](DataBaseTable.md).
+
+| # | Decision | Effect on the design |
+|---|---|---|
+| Q1 | Passwords are stored as **plain text**. | `users.password` is plain text. See the warning in section 1.7. |
+| Q2 | Add sessions and last login. | `user_sessions`, `users.last_login_at`. |
+| Q3 | Commodity and origin stay as text. | Text columns on `sales_contracts`. |
+| Q4 | SPI No is unique across all contracts. | Unique index on `spis.spi_no`. |
+| Q5 | LC type is `SIGHT` or `UPAS`. | ENUM `lc_type`. |
+| Q6 | LC currency cannot differ from contract currency. | LC has **no** currency column; it uses the contract currency. |
+| Q7 | Amendments do not overwrite original dates. | Current expiry is calculated in view `v_lc_summary`. |
+| Q8, Q9 | Shipper, consignee, notify party and port of registry stay as text. | Text columns on `shipments`. |
+| Q10 | Keep hidden fields. | Nullable `doc_payment_acceptance`, `doc_payment_date`, `shipping_date`. |
+| Q11 | One vessel carries many contracts; one contract is on one vessel; one LC, BL and CI per SPI. | Partial unique indexes (easy to drop later). |
+| Q12 | Files are on local server storage. | `files` table keeps metadata and path. |
+| Q13 | No separate vessel master. | Vessel details are on `shipments`. |
+| Q14 | Soft delete. | `deleted_at` on main records; `is_active` on master data. A deleted contract number can be created again (see 1.5). |
+| Q15 | Single company. | No company column. |
+| Q16 | Show current buyer IRC/TIN/BIN. | Not copied to contracts. |
+| Q17 | **Updated:** BL/CI can exist without an LC, so an LC delete is **not** blocked by BL/CI data. | The old trigger was removed. `bl_ci_records` has no link to the LC. |
+| Q18 | One unit per contract. | `NUMERIC(18,3)` qty, `(18,2)` money, `(18,4)` unit price. |
+| Q19 | Backend enforces cross-row rules. | See section 12. |
+| Q20 | No data import. | Seeds for roles, permissions and lookups only. |
+| Q21 | **New:** contract keeps free-text `origin` and also gets an optional master `country_id`. | Both columns on `sales_contracts`. |
+| Q22 | **New:** packaging is a master list with an explicit flag. | `packaging_types.requires_container_qty`, checked by a trigger. |
+
 ---
 
-## 7. Differences and possible bugs found while reading
+## 7. Differences and possible bugs
 
-I did not change any code. These matter for the backend.
+Status on 2026-12-07. These matter for the backend.
 
-| # | Finding | File |
-|---|---|---|
-| 1 | LC type mismatch: `UPAS` in form, `USANCE` in service check and sample data. | `features/lc/schema.js`, `services/mock/lcs.js`, `services/mock/seed.js` |
-| 2 | Single vessel report has a "Doc Payment Acceptance" header but its cell is commented out, so the columns after it shift. | `features/reports/VesselDetailPage.jsx` |
-| 3 | README mentions an SPI tolerance setting in Master Data; no screen has it. Tolerance comes from the contract. | `README.md`, `services/mock/lookups.js` |
-| 4 | README puts incoterms under Finance & Banking; the code shows them on the Shipment master page. | `features/settings/SettingsPage.jsx` |
-| 5 | Master values and buyers can be removed while still used. The database will block this with foreign keys. | `SettingsPage.jsx` |
-| 6 | The rename rule for countries also renames `pis.origin`, but a PI does not store `origin` (it comes from the contract). That line does nothing. | `services/mock/lookups.js` |
-| 7 | `schema.sql` and `DataBaseTable.md` were brought in line with these changes on 2026-12-02 (country, transportation method and packaging master tables; BL/CI independent of LC). | `schema.sql`, `DataBaseTable.md` |
+| # | Finding | File | Status |
+|---|---|---|---|
+| 1 | LC type mismatch: `UPAS` in form, `USANCE` in service check and sample data. | `features/lc/schema.js`, `services/mock/lcs.js`, `services/mock/seed.js` | Fixed |
+| 2 | Single vessel report had a "Doc Payment Acceptance" header without a cell. | `features/reports/VesselDetailPage.jsx` | Fixed |
+| 3 | README mentioned an SPI tolerance setting in Master Data; no screen has it. Tolerance comes from the contract. | `README.md`, `services/mock/lookups.js` | README fixed. The unused `spiTolerancePct` setting is still in the code. |
+| 4 | README put incoterms under Finance & Banking; the code shows them on the Shipment master page. | `README.md` | Fixed |
+| 5 | Master values and buyers can be removed while still used. The database will block this with foreign keys. | `SettingsPage.jsx` | Open |
+| 6 | The rename rule for countries also renames `pis.origin`, which a PI does not store. | `services/mock/lookups.js` | Open (no effect) |
+| 7 | The contract currency can still be changed after an LC exists. | `services/mock/contracts.js` | Open |
+| 8 | Deleting records does not remove their file contents from IndexedDB. | `services/mock/contracts.js`, `services/fileStore.js` | Open |
 
 ---
 
@@ -507,4 +538,13 @@ Commits `7f35cf0` to `27ca84e` (2026-12-02), plus gaps found while re-reading th
 | Shipment | `importPermitQty` documented (form, view, list, reports). BL/CI no longer locked for SPIs with a pending LC; the BL qty tolerance check applies to all SPIs. |
 | LC | Amendment file is optional. |
 | PI form | Quantity bar shows max qty with tolerance and remaining to max. |
-| Not changed | Roles, permission model, contract assignment, document checklist, the `UPAS` / `USANCE` mismatch (finding 1), hidden fields (`spd`, `docPayment*`). |
+| Not changed | Roles, permission model, document checklist, hidden fields (`spd`, `docPayment*`). |
+
+Changes after commit `d35e2f1` (not committed yet, 2026-12-07):
+
+| Area | Change |
+|---|---|
+| Contract | Delete also removes its PI, SPIs, LCs and shipment part. The contract no stays reserved for the assigned user. |
+| PI | SPI No is unique across all PIs (Q4). |
+| LC | Currency follows the contract (Q6). Amended expiry date drives the current expiry and status (Q7). `USANCE` renamed to `UPAS` (Q5). |
+| Users | `userId` is the record key and can be renamed. Delete is a soft delete. |

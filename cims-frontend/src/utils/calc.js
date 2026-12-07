@@ -43,10 +43,17 @@ export function latestLcValue(lc) {
   return am.length ? toNum(am[am.length - 1].value) : toNum(lc?.amount);
 }
 
-/** Derive LC status from expiry date. */
+/** Latest amended expiry date, else the original one (the original is never overwritten). */
+export function currentExpiryDate(lc) {
+  const amended = (lc?.amendments || []).filter((a) => a.newExpiryDate);
+  return amended.length ? amended[amended.length - 1].newExpiryDate : lc?.expiryDate;
+}
+
+/** Derive LC status from the current expiry date. */
 export function lcStatus(lc, today = new Date()) {
-  if (!lc?.expiryDate) return 'ACTIVE';
-  const exp = new Date(lc.expiryDate);
+  const expiry = currentExpiryDate(lc);
+  if (!expiry) return 'ACTIVE';
+  const exp = new Date(expiry);
   const days = Math.ceil((exp - today) / 86400000);
   if (days < 0) return 'EXPIRED';
   if (days <= 15) return 'EXPIRING';

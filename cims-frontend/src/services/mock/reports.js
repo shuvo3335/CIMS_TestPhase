@@ -1,6 +1,6 @@
 import { repos, delay, ApiError } from './core';
 import { readJSON } from '../storage';
-import { sumBy, calcLcPending, latestLcValue } from '@/utils/calc';
+import { sumBy, calcLcPending, latestLcValue, currentExpiryDate } from '@/utils/calc';
 
 /** Buyer (with IRC/TIN/BIN from the Settings buyer master) and seller of a contract. */
 function partyInfo(c) {
@@ -38,8 +38,8 @@ function buildContractRow(shipment, sc) {
       lcType: lc?.lcType ?? null,
       lcDoneQty: lc?.doneQty ?? null,
       lcValue: lc ? latestLcValue(lc) : null,
-      lcCurrency: lc?.currency ?? c.currency,
-      lcExpiry: lc?.expiryDate ?? null,
+      lcCurrency: c.currency,
+      lcExpiry: currentExpiryDate(lc) ?? null,
       amendments: lc?.amendments?.length ?? 0,
       insuranceCoverNoteNo: lc?.insuranceCoverNoteNo ?? null,
       blNo: doc.blNo || null,

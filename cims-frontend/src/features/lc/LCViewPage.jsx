@@ -8,7 +8,7 @@ import { FormSkeleton, ErrorState, EmptyState } from '@/components/States';
 import DirectionsBoatOutlinedIcon from '@mui/icons-material/DirectionsBoatOutlined';
 import { lcHooks, contractHooks } from '@/hooks/useApi';
 import { fmtDate, fmtQty, fmtMoney, ordinal } from '@/utils/format';
-import { latestLcValue, lcStatus } from '@/utils/calc';
+import { latestLcValue, lcStatus, currentExpiryDate } from '@/utils/calc';
 import { labelOf, LC_TYPES } from '@/utils/constants';
 import Can from '@/components/Can';
 
@@ -64,6 +64,7 @@ export default function LCViewPage() {
               { label: 'Seller', value: lc.seller },
               { label: 'Issue Date', value: fmtDate(lc.issueDate) },
               { label: 'Expiry Date', value: fmtDate(lc.expiryDate) },
+              { label: 'Current Expiry Date', value: fmtDate(currentExpiryDate(lc)) },
               { label: 'LC Done Qty', value: `${fmtQty(lc.doneQty, lc.unit)} of ${fmtQty(lc.spiQty, lc.unit)}` },
               { label: 'Insurance Cover Note', value: lc.insuranceCoverNoteNo },
               { label: 'Insurance Company', value: lc.insuranceCompany || '—' },

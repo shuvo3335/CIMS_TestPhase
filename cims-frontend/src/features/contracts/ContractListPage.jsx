@@ -65,7 +65,15 @@ export default function ContractListPage() {
         onView={(r) => navigate(`/contracts/${r.id}`)}
         onEdit={can('sales_contract', 'edit') ? (r) => navigate(`/contracts/${r.id}/edit`) : undefined}
         onDelete={can('sales_contract', 'delete') ? (r) => remove.mutateAsync(r.id) : undefined}
-        deleteMessage={(r) => `Sales contract ${r.contractNo} and its attachments will be permanently deleted.`}
+        deleteMessage={(r) =>
+          [
+            `Sales contract ${r.contractNo} and its attachments will be permanently deleted.`,
+            r.piNo && `Also deleted: PI ${r.piNo}, ${r.spiCount} SPI(s), ${r.lcCount} LC(s).`,
+            r.vesselName && `Also deleted: its shipment and BL/CI data on vessel ${r.vesselName}. The vessel stays if it carries other contracts.`,
+          ]
+            .filter(Boolean)
+            .join('\n\n')
+        }
       />
     </>
   );

@@ -12,7 +12,7 @@ import { SectionCard, StatusChip } from '@/components/Common';
 import { EmptyState } from '@/components/States';
 import { contractHooks, lcHooks, piHooks, shipmentHooks, useVesselReport, useLookups } from '@/hooks/useApi';
 import { useAuthStore } from '@/store/authStore';
-import { lcStatus, sumBy, calcLcPending } from '@/utils/calc';
+import { lcStatus, currentExpiryDate, sumBy, calcLcPending } from '@/utils/calc';
 import { fmtDate, fmtQty } from '@/utils/format';
 import Can from '@/components/Can';
 import { useCan } from '@/store/authStore';
@@ -55,7 +55,7 @@ export default function DashboardPage() {
     const cs = contracts.data ?? [];
     const ls = lcs.data ?? [];
     const ps = pis.data ?? [];
-    const expiring = ls.filter((l) => lcStatus(l) === 'EXPIRING').sort((a, b) => a.expiryDate.localeCompare(b.expiryDate));
+    const expiring = ls.filter((l) => lcStatus(l) === 'EXPIRING').sort((a, b) => currentExpiryDate(a).localeCompare(currentExpiryDate(b)));
     const totalSpis = sumBy(ps, (p) => p.spis.length);
     const pendingQty = sumBy(cs.filter((c) => c.status === 'ACTIVE'), (c) => calcLcPending(c.totalQty, sumBy(ls.filter((l) => l.contractId === c.id), 'doneQty')));
     return {
@@ -149,7 +149,7 @@ export default function DashboardPage() {
                 <ListItemButton key={l.id} onClick={can('lc', 'view') ? () => navigate(`/lc/${l.id}`) : undefined} sx={{ borderRadius: 2 }}>
                   <ListItemText primary={l.lcNo} secondary={`${l.bank} · ${l.contractNo}`} slotProps={{ primary: { fontWeight: 650 } }} />
                   <Typography variant="caption" color="warning.main" fontWeight={700}>
-                    {fmtDate(l.expiryDate)}
+                    {fmtDate(currentExpiryDate(l))}
                   </Typography>
                 </ListItemButton>
               ))}

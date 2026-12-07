@@ -20,7 +20,7 @@ PostgreSQL 15+. The script that creates everything is [`schema.sql`](schema.sql)
 | Q11 | One vessel carries many contracts; one contract is on one vessel; one LC, BL and CI per SPI. | Partial unique indexes (easy to drop later). |
 | Q12 | Files are on local server storage. | `files` table keeps metadata and path. |
 | Q13 | No separate vessel master. | Vessel details are on `shipments`. |
-| Q14 | Soft delete. | `deleted_at` on main records; `is_active` on master data. |
+| Q14 | Soft delete. | `deleted_at` on main records; `is_active` on master data. A deleted contract number can be created again (see 1.5). |
 | Q15 | Single company. | No company column. |
 | Q16 | Show current buyer IRC/TIN/BIN. | Not copied to contracts. |
 | Q17 | **Updated:** BL/CI can exist without an LC, so an LC delete is **not** blocked by BL/CI data. | The old trigger was removed. `bl_ci_records` has no link to the LC. |
@@ -36,15 +36,17 @@ PostgreSQL 15+. The script that creates everything is [`schema.sql`](schema.sql)
 
 ### 1.1 Naming
 - `snake_case`, plural table names (`sales_contracts`, `spis`).
-- Foreign keys: `<thing>_id`. Unique indexes `uq_...`, other indexes `ix_...`, checks `ck_...`, triggers `trg_...`, views `v_...`.
-- Some frontend names change for clarity: `userId` → `users.username`, `date` → `contract_date`, `spiDate` → `pi_date`, `etc` → `etc_date`, `sld` → `sailing_date`, `spd` → `shipping_date`.
+- Foreign keys: `<thing>_id` (user columns such as `created_by` hold a `users.user_id`); foreign keys to a contract are `contract_no` (or `linked_contract_no`). Unique indexes `uq_...`, other indexes `ix_...`, checks `ck_...`, triggers `trg_...`, views `v_...`.
+- Some frontend names change for clarity: `userId` → `users.user_id`, `name` → `users.user_name`, `date` → `contract_date`, `spiDate` → `pi_date`, `etc` → `etc_date`, `sld` → `sailing_date`, `spd` → `shipping_date`.
 
 ### 1.2 Primary keys
-`BIGINT GENERATED ALWAYS AS IDENTITY` on all entity tables. Junction tables use a composite key.
+`BIGINT GENERATED ALWAYS AS IDENTITY` on all entity tables except `sales_contracts`, whose primary key is `contract_no` (the business number, `VARCHAR(60)`), and `users`, whose primary key is `user_id` (the login ID, `VARCHAR(200)`). Junction tables use a composite key.
+
+Because a contract number or login ID can be edited, every foreign key to `sales_contracts` or `users` uses `ON UPDATE CASCADE`.
 
 Why: there is one database on one server, no data import, and no offline clients that must create IDs. BIGINT is small, fast to index and easy to read. UUID would add size without a benefit here. The string IDs in the mock (`sc_bw001`) are not kept.
 
-**Assumption:** users may see numeric IDs in URLs (`/contracts/12`). Access is protected by permissions, not by hiding IDs.
+**Assumption:** users may see record keys in URLs (`/contracts/NGI%2FBW%2F2026%2F001`; contract numbers contain `/`, so they must be URL encoded). Access is protected by permissions, not by hiding IDs.
 
 ### 1.3 Normalization (3NF)
 - Master values are referenced by ID, so a rename needs no update of old records.
@@ -59,7 +61,7 @@ Deliberate exceptions:
 | `letters_of_credit.amount` | The LC value is a bank document. It must not change if the PI price is edited. |
 | `bl_ci_records.ci_amount` | Same reason: it is the invoice value. |
 | `shipments.is_completed` | Set by trigger. Needed for the "one open voyage per vessel" unique index. |
-| `contract_assignments.contract_no` | A number can be reserved before the contract exists. A trigger keeps it in sync. |
+| `contract_assignments.contract_no` | A number can be reserved before the contract exists, so it cannot be the foreign key. A trigger keeps it equal to `linked_contract_no`. |
 | `contract_assignment_history.*_name` | History must show the names as they were. |
 
 ### 1.4 Standard columns
@@ -68,11 +70,11 @@ Deliberate exceptions:
 |---|---|---|---|
 | `created_at` | TIMESTAMPTZ NOT NULL | `now()` | Row creation time. |
 | `updated_at` | TIMESTAMPTZ NOT NULL | `now()` | Set by trigger on every update. |
-| `created_by` | BIGINT NULL, FK `users.id` | none | Set by the backend. NULL for seed rows. |
-| `updated_by` | BIGINT NULL, FK `users.id` | none | Set by the backend. |
-| `deleted_by` | BIGINT NULL, FK `users.id` | none | Soft delete tables only. Set with `deleted_at` by the backend. **Database only**: no screen shows it. |
+| `created_by` | VARCHAR(200) NULL, FK `users.user_id` | none | Set by the backend. NULL for seed rows. |
+| `updated_by` | VARCHAR(200) NULL, FK `users.user_id` | none | Set by the backend. |
+| `deleted_by` | VARCHAR(200) NULL, FK `users.user_id` | none | Soft delete tables only. Set with `deleted_at` by the backend. **Database only**: no screen shows it. |
 
-All user FKs are `ON DELETE RESTRICT ON UPDATE RESTRICT`: users are soft deleted, so their history stays.
+All these user FKs are `ON DELETE RESTRICT ON UPDATE CASCADE`: users are soft deleted, so their history stays.
 
 In the column tables below, **"+ std"** means these four columns.
 
@@ -87,14 +89,15 @@ In the column tables below, **"+ std"** means these four columns.
 
 ### 1.5 Soft delete rules
 - A deleted row has `deleted_at` set. **Every normal query must add `deleted_at IS NULL`.**
-- Unique rules apply only to rows that are not deleted, so a number can be used again.
-- Triggers pass a soft delete down: PI → SPIs; shipment → shipment contracts → BL/CI rows.
+- Unique rules apply only to rows that are not deleted, so a number can be used again. **Exceptions** (primary keys): a deleted login ID (`users.user_id`) cannot be used again. A deleted contract number can: creating it again reuses the soft deleted row (the backend overwrites all its columns including `created_at` and `created_by`, clears `deleted_at` and `deleted_by`, and removes its old `sales_contract_files` rows). The old contract data is not kept; old soft deleted PI and shipment rows stay deleted.
+- Triggers pass a soft delete down: contract → LCs, PI and shipment contracts (and a shipment with no contract left); PI → SPIs; shipment → shipment contracts → BL/CI rows.
 - Restoring a deleted record is not part of the app. It would need the child rows restored too.
 
 ### 1.6 Delete and update actions
 - `ON DELETE RESTRICT`: references to master data, users and parent business records. Data in use cannot disappear.
 - `ON DELETE CASCADE`: rows that only exist as part of their parent (SPIs, amendments, checklist items, junction rows). This applies to permanent deletes only.
-- `ON UPDATE RESTRICT` everywhere: identity keys never change.
+- `ON UPDATE RESTRICT` for identity keys: they never change.
+- `ON UPDATE CASCADE` for foreign keys to `sales_contracts.contract_no` and `users.user_id`: renaming updates all referencing rows (their `updated_at` changes too).
 
 ### 1.7 Password warning
 Plain-text passwords are your decision (Q1). Anyone who can read the database or a backup can read **every** password, and people often reuse passwords. Please:
@@ -215,19 +218,18 @@ An ENUM value can be added later with `ALTER TYPE ... ADD VALUE`. Removing one i
 
 | Column | Data type | PK/FK | Nullable | Default | Unique | Check/Notes |
 |---|---|---|---|---|---|---|
-| id | BIGINT identity | | No | identity | Yes | |
-| user_id | VARCHAR(200) | PK | No | | Yes (not deleted, ignore case) | |
+| user_id | VARCHAR(200) | PK | No | | Yes (all rows, ignore case) | Login ID. Min 3: letters, numbers, `.`, `-`, `_`. Editable (cascades) |
 | user_name | VARCHAR(200) | | No | | | Min 2 characters |
 | password | VARCHAR(200) | | No | | | Min 6; **plain text** |
 | role_id | BIGINT | FK | No | | | |
 | is_active | BOOLEAN | | No | `TRUE` | | FALSE = cannot sign in |
 | last_login_at | TIMESTAMPTZ | | Yes | | | |
 | deleted_at | TIMESTAMPTZ | | Yes | | | Soft delete |
-| deleted_by | BIGINT | FK | Yes | | | Who soft deleted it (database only, not shown in lists) |
+| deleted_by | VARCHAR(200) | FK | Yes | | | Who soft deleted it (database only, not shown in lists) |
 | + std | | | | | | |
 
 **Foreign keys:** `role_id` → `roles.id`, delete RESTRICT, update RESTRICT (a used role cannot be removed).
-**Indexes:** unique `lower(username)` where not deleted; `role_id`.
+**Indexes:** primary key `user_id`; unique `lower(user_id)` (all rows); `role_id`.
 
 ### 4.3 `modules`
 **Purpose:** modules shown in the permission grid.
@@ -260,12 +262,12 @@ An ENUM value can be added later with `ALTER TYPE ... ADD VALUE`. Removing one i
 
 | Column | Data type | PK/FK | Nullable | Default | Unique | Check/Notes |
 |---|---|---|---|---|---|---|
-| user_id | BIGINT | PK, FK | No | | With `permission_id` | |
+| user_id | VARCHAR(200) | PK, FK | No | | With `permission_id` | |
 | permission_id | BIGINT | PK, FK | No | | With `user_id` | |
 | created_at | TIMESTAMPTZ | | No | `now()` | | |
-| created_by | BIGINT | FK | Yes | | | Who granted it |
+| created_by | VARCHAR(200) | FK | Yes | | | Who granted it |
 
-**Foreign keys:** `user_id` → `users.id` and `permission_id` → `permissions.id`, delete CASCADE (grants go with either side); `created_by` → `users.id`, RESTRICT. All update RESTRICT.
+**Foreign keys:** `user_id` → `users.user_id` and `permission_id` → `permissions.id`, delete CASCADE (grants go with either side); `created_by` → `users.user_id`, delete RESTRICT. Update CASCADE for user columns, RESTRICT for `permission_id`.
 **Indexes:** primary key; `permission_id`.
 
 ### 4.6 `user_sessions`
@@ -274,7 +276,7 @@ An ENUM value can be added later with `ALTER TYPE ... ADD VALUE`. Removing one i
 | Column | Data type | PK/FK | Nullable | Default | Unique | Check/Notes |
 |---|---|---|---|---|---|---|
 | id | BIGINT identity | PK | No | identity | Yes | |
-| user_id | BIGINT | FK | No | | | |
+| user_id | VARCHAR(200) | FK | No | | | |
 | token_hash | VARCHAR(255) | | No | | Yes | Hash of the token |
 | ip_address | INET | | Yes | | | |
 | user_agent | VARCHAR(500) | | Yes | | | |
@@ -283,7 +285,7 @@ An ENUM value can be added later with `ALTER TYPE ... ADD VALUE`. Removing one i
 | expires_at | TIMESTAMPTZ | | No | | | Must be after `created_at` |
 | revoked_at | TIMESTAMPTZ | | Yes | | | Set on logout |
 
-**Foreign keys:** `user_id` → `users.id`, delete CASCADE (sessions are temporary), update RESTRICT.
+**Foreign keys:** `user_id` → `users.user_id`, delete CASCADE (sessions are temporary), update CASCADE.
 **Indexes:** unique `token_hash`; `user_id`; `expires_at` (clean-up).
 
 ---
@@ -414,8 +416,7 @@ Columns of each:
 
 | Column | Data type | PK/FK | Nullable | Default | Unique | Check/Notes |
 |---|---|---|---|---|---|---|
-| id | BIGINT identity | PK | No | identity | Yes | |
-| contract_no | VARCHAR(60) | | No | | Yes (not deleted, ignore case) | Not blank |
+| contract_no | VARCHAR(60) | PK | No | | Yes (all rows, ignore case) | Not blank; editable (cascades to child tables) |
 | contract_date | DATE | | No | `CURRENT_DATE` | | |
 | status | `contract_status` | | No | `'ACTIVE'` | | |
 | buyer_id | BIGINT | FK | No | | | |
@@ -437,7 +438,7 @@ Columns of each:
 | shipment_to | DATE | | No | | | >= `shipment_from` |
 | remarks | VARCHAR(1000) | | Yes | | | |
 | deleted_at | TIMESTAMPTZ | | Yes | | | Soft delete |
-| deleted_by | BIGINT | FK | Yes | | | Who soft deleted it (database only, not shown in lists) |
+| deleted_by | VARCHAR(200) | FK | Yes | | | Who soft deleted it (database only, not shown in lists) |
 | + std | | | | | | `created_by` = "Created By" in reports |
 
 **Foreign keys:** `buyer_id` → `buyers`, `seller_id` → `sellers`, `incoterm_id` → `incoterms`, `unit_id` → `units`, `currency_id` → `currencies`, `country_id` → `countries`, `transportation_method_id` → `transportation_methods`, `packaging_type_id` → `packaging_types`. All delete RESTRICT (master data in use), update RESTRICT.
@@ -446,7 +447,8 @@ Columns of each:
 
 | Index | Used for |
 |---|---|
-| unique `lower(contract_no)` | Duplicate check |
+| primary key `contract_no` | Joins from child tables |
+| unique `lower(contract_no)` (all rows) | Duplicate check, ignoring case |
 | `buyer_id`, `seller_id`, `incoterm_id`, `unit_id`, `currency_id`, `country_id`, `transportation_method_id`, `packaging_type_id`, `created_by` | Joins and filters |
 | `status` | Active contracts, dashboard |
 | `contract_date DESC` | Sorting |
@@ -459,37 +461,37 @@ Columns of each:
 |---|---|---|---|---|---|---|
 | id | BIGINT identity | PK | No | identity | Yes | |
 | contract_no | VARCHAR(60) | | No | | One active per number (ignore case) | Not blank |
-| contract_id | BIGINT | FK | Yes | | One active per contract | NULL while only reserved |
-| assigned_to | BIGINT | FK | No | | | |
-| assigned_by | BIGINT | FK | Yes | | | NULL = System |
+| linked_contract_no | VARCHAR(60) | FK | Yes | | One active per contract | NULL while only reserved |
+| assigned_to | VARCHAR(200) | FK | No | | | |
+| assigned_by | VARCHAR(200) | FK | Yes | | | NULL = System |
 | assigned_at | TIMESTAMPTZ | | No | `now()` | | Updated on transfer |
 | status | `assignment_status` | | No | `'active'` | | |
 | + std | | | | | | |
 
 The frontend field `transferredTo` is not stored: after a transfer it equals `assigned_to`, and the history shows the transfer.
 
-**Foreign keys:** `contract_id` → `sales_contracts`, `assigned_to` and `assigned_by` → `users`. Delete RESTRICT (contracts and users are soft deleted; the backend releases the assignment), update RESTRICT.
-**Indexes:** partial unique on `lower(contract_no)` and on `contract_id` (status active); `contract_id`; (`assigned_to`, `status`); `assigned_by`.
+**Foreign keys:** `linked_contract_no` → `sales_contracts.contract_no`, delete RESTRICT, update CASCADE; `assigned_to` and `assigned_by` → `users`, delete RESTRICT, update CASCADE. (Contracts and users are soft deleted. On contract delete the backend keeps the assignment active and sets `linked_contract_no` to NULL, so the number stays reserved; on user delete it releases the assignment.)
+**Indexes:** partial unique on `lower(contract_no)` and on `linked_contract_no` (status active); `linked_contract_no`; (`assigned_to`, `status`); `assigned_by`.
 
 ### 6.3 `contract_assignment_history`
-**Purpose:** append-only trail. The app must not update or delete rows.
+**Purpose:** append-only trail. The app must not update or delete rows. (A contract rename updates `linked_contract_no` only; `contract_no` keeps the old number.)
 
 | Column | Data type | PK/FK | Nullable | Default | Unique | Check/Notes |
 |---|---|---|---|---|---|---|
 | id | BIGINT identity | PK | No | identity | Yes | |
 | contract_no | VARCHAR(60) | | No | | | |
-| contract_id | BIGINT | FK | Yes | | | Filled when a reserved number becomes a contract |
+| linked_contract_no | VARCHAR(60) | FK | Yes | | | Filled when a reserved number becomes a contract |
 | action | `assignment_action` | | No | | | |
-| from_user_id | BIGINT | FK | Yes | | | |
+| from_user_id | VARCHAR(200) | FK | Yes | | | |
 | from_user_name | VARCHAR(200) | | Yes | | | Snapshot |
-| to_user_id | BIGINT | FK | Yes | | | |
+| to_user_id | VARCHAR(200) | FK | Yes | | | |
 | to_user_name | VARCHAR(200) | | Yes | | | Snapshot |
-| done_by_id | BIGINT | FK | Yes | | | |
+| done_by_id | VARCHAR(200) | FK | Yes | | | |
 | done_by_name | VARCHAR(200) | | No | `'System'` | | Snapshot |
 | done_at | TIMESTAMPTZ | | No | `now()` | | |
 
-**Foreign keys:** `contract_id` → `sales_contracts`; three user columns → `users`. Delete RESTRICT (history must stay), update RESTRICT.
-**Indexes:** (`contract_id`, `done_at DESC`); (`lower(contract_no)`, `done_at DESC`); `from_user_id`; `to_user_id`; `done_by_id`.
+**Foreign keys:** `linked_contract_no` → `sales_contracts.contract_no`, update CASCADE; three user columns → `users`, update CASCADE. Delete RESTRICT (history must stay).
+**Indexes:** (`linked_contract_no`, `done_at DESC`); (`lower(contract_no)`, `done_at DESC`); `from_user_id`; `to_user_id`; `done_by_id`.
 
 ---
 
@@ -501,7 +503,7 @@ The frontend field `transferredTo` is not stored: after a transfer it equals `as
 | Column | Data type | PK/FK | Nullable | Default | Unique | Check/Notes |
 |---|---|---|---|---|---|---|
 | id | BIGINT identity | PK | No | identity | Yes | |
-| contract_id | BIGINT | FK | No | | Yes (not deleted) | One PI per contract |
+| contract_no | VARCHAR(60) | FK | No | | Yes (not deleted) | One PI per contract |
 | pi_no | VARCHAR(60) | | No | | Yes (not deleted, ignore case) | Not blank |
 | pi_date | DATE | | No | `CURRENT_DATE` | | |
 | pi_validity | DATE | | No | | | >= `pi_date` |
@@ -509,11 +511,11 @@ The frontend field `transferredTo` is not stored: after a transfer it equals `as
 | loading_port_id | BIGINT | FK | No | | | |
 | discharge_port_id | BIGINT | FK | No | | | |
 | deleted_at | TIMESTAMPTZ | | Yes | | | Soft delete |
-| deleted_by | BIGINT | FK | Yes | | | Who soft deleted it (database only, not shown in lists) |
+| deleted_by | VARCHAR(200) | FK | Yes | | | Who soft deleted it (database only, not shown in lists) |
 | + std | | | | | | |
 
-**Foreign keys:** `contract_id` → `sales_contracts` (a contract with a PI cannot be deleted); both port columns → `ports`. Delete RESTRICT, update RESTRICT.
-**Indexes:** partial unique `contract_id`, `lower(pi_no)`; `contract_id`; both port IDs; trigram on `pi_no`.
+**Foreign keys:** `contract_no` → `sales_contracts` (no hard delete while a PI row exists; a soft delete cascades by trigger), update CASCADE; both port columns → `ports`, update RESTRICT. Delete RESTRICT.
+**Indexes:** partial unique `contract_no`, `lower(pi_no)`; `contract_no`; both port IDs; trigram on `pi_no`.
 
 ### 7.2 `spis`
 **Purpose:** SPI lines of a PI.
@@ -526,7 +528,7 @@ The frontend field `transferredTo` is not stored: after a transfer it equals `as
 | spi_no | VARCHAR(60) | | No | | Yes, **all contracts** (not deleted, ignore case) | Not blank |
 | qty | NUMERIC(18,3) | | No | | | > 0 |
 | deleted_at | TIMESTAMPTZ | | Yes | | | Soft delete |
-| deleted_by | BIGINT | FK | Yes | | | Who soft deleted it (database only, not shown in lists) |
+| deleted_by | VARCHAR(200) | FK | Yes | | | Who soft deleted it (database only, not shown in lists) |
 | + std | | | | | | |
 
 **Foreign keys:** `pi_id` → `proforma_invoices`, delete CASCADE (an SPI is part of its PI; an LC still blocks it), update RESTRICT.
@@ -554,7 +556,7 @@ The frontend field `transferredTo` is not stored: after a transfer it equals `as
 | insurance_cover_note_no | VARCHAR(60) | | No | | | Not blank |
 | insurance_company_id | BIGINT | FK | No | | | |
 | deleted_at | TIMESTAMPTZ | | Yes | | | Soft delete (BL/CI data does not block it) |
-| deleted_by | BIGINT | FK | Yes | | | Who soft deleted it (database only, not shown in lists) |
+| deleted_by | VARCHAR(200) | FK | Yes | | | Who soft deleted it (database only, not shown in lists) |
 | + std | | | | | | |
 
 **Foreign keys:** `spi_id` → `spis` (an SPI with an LC cannot be removed); `bank_id` → `banks`; `insurance_company_id` → `insurance_companies`. Delete RESTRICT, update RESTRICT.
@@ -618,20 +620,20 @@ The frontend field `transferredTo` is not stored: after a transfer it equals `as
 | sailing_date | DATE | | Yes | | | |
 | shipping_date | DATE | | Yes | | | Hidden field |
 | deleted_at | TIMESTAMPTZ | | Yes | | | Soft delete |
-| deleted_by | BIGINT | FK | Yes | | | Who soft deleted it (database only, not shown in lists) |
+| deleted_by | VARCHAR(200) | FK | Yes | | | Who soft deleted it (database only, not shown in lists) |
 | + std | | | | | | |
 
 **Foreign keys:** `vessel_type_id` → `vessel_types`; `vessel_status_id` → `vessel_statuses`. Delete RESTRICT, update RESTRICT.
 **Indexes:** partial unique (`lower(vessel_name)`, `imo_no`) for open voyages; `vessel_type_id`; `vessel_status_id`; `eta`; `imo_no`; trigram on `vessel_name`.
 
 ### 9.2 `shipment_contracts` (junction: shipments ↔ contracts, with data)
-**Purpose:** contracts carried by a shipment. Today each contract appears once (unique `contract_id`). Dropping that index would allow many-to-many.
+**Purpose:** contracts carried by a shipment. Today each contract appears once (unique `contract_no`). Dropping that index would allow many-to-many.
 
 | Column | Data type | PK/FK | Nullable | Default | Unique | Check/Notes |
 |---|---|---|---|---|---|---|
 | id | BIGINT identity | PK | No | identity | Yes | |
-| shipment_id | BIGINT | FK | No | | With `contract_id` | |
-| contract_id | BIGINT | FK | No | | Yes (not deleted) | One vessel per contract |
+| shipment_id | BIGINT | FK | No | | With `contract_no` | |
+| contract_no | VARCHAR(60) | FK | No | | Yes (not deleted) | One vessel per contract |
 | discharge_against | `discharge_basis` | | Yes | | | `LOI`, `OBL`, NULL |
 | loi_status_id | BIGINT | FK | No | default status (trigger) | | |
 | obl_status_id | BIGINT | FK | No | default status (trigger) | | |
@@ -642,11 +644,11 @@ The frontend field `transferredTo` is not stored: after a transfer it equals `as
 | doc_payment_acceptance | `payment_acceptance_status` | | Yes | | | Hidden field |
 | doc_payment_date | DATE | | Yes | | | Hidden field |
 | deleted_at | TIMESTAMPTZ | | Yes | | | Set when removed from the shipment |
-| deleted_by | BIGINT | FK | Yes | | | Who soft deleted it (database only, not shown in lists) |
+| deleted_by | VARCHAR(200) | FK | Yes | | | Who soft deleted it (database only, not shown in lists) |
 | + std | | | | | | |
 
-**Foreign keys:** `shipment_id` → `shipments`, delete CASCADE; `contract_id` → `sales_contracts`, delete RESTRICT (shipped contract); both status columns → `discharge_statuses`, RESTRICT. Update RESTRICT.
-**Indexes:** partial unique `contract_id`, (`shipment_id`, `contract_id`); `shipment_id`; `contract_id`; both status IDs.
+**Foreign keys:** `shipment_id` → `shipments`, delete CASCADE; `contract_no` → `sales_contracts`, delete RESTRICT (shipped contract), update CASCADE; both status columns → `discharge_statuses`, RESTRICT. Other updates RESTRICT.
+**Indexes:** partial unique `contract_no`, (`shipment_id`, `contract_no`); `shipment_id`; `contract_no`; both status IDs.
 
 ### 9.3 `bl_ci_records`
 **Purpose:** Bill of Lading and Commercial Invoice of one SPI on a shipment. A row may exist while the SPI's LC is still pending (no link to the LC).
@@ -663,7 +665,7 @@ The frontend field `transferredTo` is not stored: after a transfer it equals `as
 | ci_date | DATE | | Yes | | | |
 | ci_amount | NUMERIC(18,2) | | Yes | | | >= 0; `bl_qty × PI unit price` at save time |
 | deleted_at | TIMESTAMPTZ | | Yes | | | Soft delete |
-| deleted_by | BIGINT | FK | Yes | | | Who soft deleted it (database only, not shown in lists) |
+| deleted_by | VARCHAR(200) | FK | Yes | | | Who soft deleted it (database only, not shown in lists) |
 | + std | | | | | | |
 
 Save empty form fields as `NULL`, not as empty text.
@@ -699,7 +701,7 @@ Save empty form fields as `NULL`, not as empty text.
 | mime_type | VARCHAR(150) | | Yes | | | |
 | size_bytes | BIGINT | | No | | | 0 to 20 MB |
 | deleted_at | TIMESTAMPTZ | | Yes | | | Soft delete |
-| deleted_by | BIGINT | FK | Yes | | | Who soft deleted it (database only, not shown in lists) |
+| deleted_by | VARCHAR(200) | FK | Yes | | | Who soft deleted it (database only, not shown in lists) |
 | + std | | | | | | `created_at` = uploaded time, `created_by` = uploader |
 
 **Foreign keys:** only `created_by`, `updated_by`. **Indexes:** unique `storage_path`.
@@ -710,7 +712,7 @@ Save empty form fields as `NULL`, not as empty text.
 
 | Table | Parent column → table |
 |---|---|
-| `sales_contract_files` | `contract_id` → `sales_contracts` |
+| `sales_contract_files` | `contract_no` → `sales_contracts` |
 | `proforma_invoice_files` | `pi_id` → `proforma_invoices` |
 | `lc_files` | `lc_id` → `letters_of_credit` |
 | `lc_amendment_files` | `amendment_id` → `lc_amendments` |
@@ -718,11 +720,11 @@ Save empty form fields as `NULL`, not as empty text.
 
 | Column | Data type | PK/FK | Nullable | Default | Unique | Check/Notes |
 |---|---|---|---|---|---|---|
-| parent column | BIGINT | PK, FK | No | | With `file_id` | |
+| parent column | BIGINT (`VARCHAR(60)` for `contract_no`) | PK, FK | No | | With `file_id` | |
 | file_id | BIGINT | PK, FK | No | | Yes | One file belongs to one record |
 | created_at | TIMESTAMPTZ | | No | `now()` | | |
 
-**Foreign keys:** both delete CASCADE (removes only the link), update RESTRICT.
+**Foreign keys:** both delete CASCADE (removes only the link), update RESTRICT, except `contract_no`, which is update CASCADE.
 **Indexes:** primary key (serves the parent column); unique `file_id`.
 
 ---
@@ -743,15 +745,16 @@ Save empty form fields as `NULL`, not as empty text.
 
 | Trigger | Job |
 |---|---|
-| `trg_<table>_updated_at` | Sets `updated_at` |
+| `trg_<table>_updated_at` | Sets `updated_at`. On `users` it is skipped when only `last_login_at` changes (`cims-backend/prisma/sql/002_...sql`) |
 | `trg_shipments_apply_status` | Default vessel status; sets `is_completed` |
 | `trg_vessel_statuses_resync` | Re-sets `is_completed` if a status changes `is_final` |
 | `trg_shipment_contracts_defaults` | Default LOI / OBL status |
+| `trg_sales_contracts_soft_delete` | Soft deletes the contract's LCs, PI, shipment contracts and any shipment left with no contract |
 | `trg_proforma_invoices_soft_delete` | Soft deletes SPIs |
 | `trg_shipments_soft_delete` | Soft deletes shipment contracts |
 | `trg_shipment_contracts_soft_delete` | Soft deletes BL/CI rows |
 | `trg_sales_contracts_container_qty` | Checks `per_container_qty` against `packaging_types.requires_container_qty` |
-| `trg_sales_contracts_sync_assignment_no` | Copies a new contract number to the active assignment |
+| `trg_contract_assignments_sync_no` | Keeps `contract_assignments.contract_no` equal to the linked contract number |
 
 ---
 
@@ -761,10 +764,10 @@ The database does **not** check these (Q19). Do each save in one transaction.
 
 | Area | Rule |
 |---|---|
-| Users | At least one active `SYSTEM_ADMIN`; no deleting your own account; disabling or deleting a user releases assignments (`AUTO_UNASSIGN`). |
+| Users | The login ID of a soft deleted user cannot be used again; save user references with the stored letter case. At least one active `SYSTEM_ADMIN`; no deleting your own account; disabling or deleting a user releases assignments (`AUTO_UNASSIGN`). |
 | Permissions | Check module permission **and** contract assignment on every change; create/edit/delete include view; `SYSTEM_ADMIN` always allowed. |
-| Assignment | Only active users; a `USER` creates a contract only with a reserved number; link the reservation and its history on create; release on contract delete; write history for every action. |
-| Contract | Cannot soft delete while a live PI or shipment exists; lock `total_qty` and `currency_id` after a PI / LC exists. |
+| Assignment | Only active users; a `USER` creates a contract only with a reserved number; link the reservation and its history on create; on contract delete keep the assignment as a reservation (`linked_contract_no` NULL); write history for every action. |
+| Contract | A number of a soft deleted contract can be used again (also for reservations): creating it again reuses the soft deleted row (see 1.5). Deleting a contract also deletes its PI, SPIs, LCs, shipment rows and BL/CI, and a shipment left with no contract (trigger `trg_sales_contracts_soft_delete`); it needs only `sales_contract` delete permission and the contract assignment. Warn the user before deleting; lock `total_qty` and `currency_id` after a PI / LC exists. |
 | PI | New PI only for an `ACTIVE` contract; at least one SPI; SPI total = contract qty ± tolerance; no PI delete or contract change while LCs exist; no SPI removal while it has an LC. |
 | LC | `done_qty` and `amount` within SPI qty / amount + tolerance; `amount` = qty × PI unit price. |
 | Amendment | At least one reason. The file is optional. |
@@ -772,12 +775,38 @@ The database does **not** check these (Q19). Do each save in one transaction.
 | Soft delete | Soft deleted rows must not be shown or used. Foreign keys do not know about `deleted_at`. |
 
 ### 12.1 Frontend changes needed later
-No code was changed. The app needs these when the backend is added:
+Items 1, 2, 3, 4, 6 and 7 are done in the mock frontend. Item 5 will be done while developing the backend (plan in 12.2):
 1. Use `UPAS` instead of `USANCE` in `services/mock` logic and data.
 2. Check SPI No across all contracts, not only inside one PI.
 3. Make LC currency read only (from the contract).
 4. Use `current_expiry_date` for LC status.
-5. Send master data as IDs, and show numeric record IDs.
+5. Send master data as IDs, and show numeric record IDs. Contracts are identified by `contract_no`: replace `contractId` with it, URL encode it in routes and API paths, and reload by the new number after a rename.
+6. A deleted contract number can be created again, and stays reserved for its assigned user.
+7. Users are identified by `userId` (`users.user_id`): there is no separate numeric user ID. The duplicate login ID check must include soft deleted users.
+
+### 12.2 Item 5 plan (do with the backend)
+
+Not started. The mock frontend still saves names and uses `contractId`.
+
+**a. Master data saved as IDs**
+- Lookup API returns `{ id, name, isActive }` instead of plain strings (buyers, sellers and all lists in section 5).
+- Forms save the ID and show the name. Example: `buyer: "NGI Foods Ltd."` becomes `buyerId: 3`.
+- API responses also return the name, so lists, views, reports and CSV export keep showing text.
+- A rename changes only the master row: remove the `CASCADE` map and `renameLookup` copying in `services/mock/lookups.js`.
+- Replace name based checks with a flag or ID, for example packaging (`requires_container_qty`) and vessel status (`is_final`).
+- Screens: Settings, contract, PI, LC and shipment forms and views, vessel reports.
+
+**b. Numeric record IDs**
+- The database creates the IDs; remove `uid()` for saved records.
+- Route and query parameters are text: convert them before comparing (`"12"` is not `12`).
+
+**c. Contracts identified by `contract_no`**
+- Replace `contractId` with `contractNo` in PI, LC, shipment contracts, reports and forms; replace `salesContractId` with `linkedContractNo` in assignments and history.
+- Encode it in routes and API paths with `encodeURIComponent`: `/contracts/NGI%2FBW%2F2026%2F001`. This includes `/lc/contract/:contractNo` and `?contract=`.
+- After a rename, go to the new URL and reload by the new number.
+- Files: `services/mock/*`, `app/router.jsx`, `hooks/useApi.js` and the contracts, PI, LC, shipments, reports, dashboard and assignments screens.
+
+**Check after the change:** create, edit, view and delete on every screen; rename a contract that has a PI, LCs and a shipment; rename a buyer.
 
 ---
 
@@ -789,7 +818,7 @@ No code was changed. The app needs these when the backend is added:
 
 | Form field | Table.column |
 |---|---|
-| userId | `users.username` |
+| userId | `users.user_id` |
 | password | `users.password` |
 | (session) | `user_sessions.token_hash`, `expires_at`; `users.last_login_at` |
 
@@ -797,13 +826,13 @@ No code was changed. The app needs these when the backend is added:
 
 | Form field | Table.column |
 |---|---|
-| name | `users.full_name` |
-| userId | `users.username` |
+| name | `users.user_name` |
+| userId | `users.user_id` |
 | password | `users.password` |
 | role | `users.role_id` → `roles.code` |
 | active | `users.is_active` |
 | Created | `users.created_at` |
-| (all lists) Created By / At, Updated By / At | `created_by`, `created_at`, `updated_by`, `updated_at` → `users.full_name` |
+| (all lists) Created By / At, Updated By / At | `created_by`, `created_at`, `updated_by`, `updated_at` → `users.user_name` |
 | permissions[module][action] | `user_permissions` → `permissions.action`, `modules.code` |
 | activeContracts | count of `contract_assignments` (active) |
 
@@ -811,7 +840,7 @@ No code was changed. The app needs these when the backend is added:
 
 | Field | Table.column |
 |---|---|
-| contract / new contract no | `contract_assignments.contract_id`, `contract_no` |
+| contract / new contract no | `contract_assignments.linked_contract_no`, `contract_no` |
 | user | `contract_assignments.assigned_to` |
 | assigned by / at | `assigned_by`, `assigned_at` |
 | release | `status` |
@@ -847,7 +876,7 @@ No code was changed. The app needs these when the backend is added:
 
 | Form field | Table.column |
 |---|---|
-| contractId | `proforma_invoices.contract_id` |
+| contractId | `proforma_invoices.contract_no` |
 | piNo | `pi_no` |
 | spiDate (PI Date) | `pi_date` |
 | spiValidity (PI Validity) | `pi_validity` |
@@ -861,7 +890,7 @@ No code was changed. The app needs these when the backend is added:
 
 | Form field | Table.column |
 |---|---|
-| contractId | through `spis` → `proforma_invoices.contract_id` |
+| contractId | through `spis` → `proforma_invoices.contract_no` |
 | spiId | `letters_of_credit.spi_id` |
 | lcType, paymentDurationDays | `lc_type`, `payment_duration_days` (saved on each LC) |
 | bank | `bank_id` → `banks.name` |
@@ -897,7 +926,7 @@ No code was changed. The app needs these when the backend is added:
 | eta, etc, sld | `eta`, `etc_date`, `sailing_date` |
 | (hidden) spd | `shipping_date` |
 | document checklist type, files | `shipment_documents.document_type_id`; `shipment_document_files` → `files` |
-| contracts[].contractId | `shipment_contracts.contract_id` |
+| contracts[].contractId | `shipment_contracts.contract_no` |
 | contracts[].dischargeAgainst | `discharge_against` |
 | contracts[].loi, obl | `loi_status_id`, `obl_status_id` → `discharge_statuses.name` |
 | contracts[].dutyPaidQty, dischargePermissionQty, importPermitQty | `duty_paid_qty`, `discharge_permission_qty`, `import_permit_qty` |
@@ -927,7 +956,7 @@ No code was changed. The app needs these when the backend is added:
 |---|---|
 | Contract list: PI no, SPI count, vessel | `proforma_invoices`, `spis`, `shipment_contracts` → `shipments` |
 | Vessel report row | `sales_contracts` LEFT JOIN `shipment_contracts` → `shipments` (no shipment = "Not Assigned") |
-| createdByName | `sales_contracts.created_by` → `users.full_name` |
+| createdByName | `sales_contracts.created_by` → `users.user_name` |
 | lcNos, lcDoneQty, current LC value | `v_lc_summary` |
 | lcPendingQty | `total_qty − SUM(v_lc_summary.done_qty)`, not below 0 |
 | blNos, blQty, CI amount | `bl_ci_records` (aggregate per contract) |
@@ -944,9 +973,9 @@ Lists also search by buyer, seller, bank and port names. These master tables are
 
 ## 14. How to install
 
-1. `createdb -U postgres cims`
-2. `psql -U postgres -d cims -v ON_ERROR_STOP=1 -f schema.sql`
-3. `ALTER DATABASE cims SET timezone = 'Asia/Dhaka';` (**Assumption**)
+1. Create an empty database (here: `CIMS_DB`, owner `nayem`, made in pgAdmin 4).
+2. Run `schema.sql` on it: in pgAdmin 4, open the Query Tool on `CIMS_DB`, load the file and press Execute; or `psql -U nayem -d "CIMS_DB" -v ON_ERROR_STOP=1 -f schema.sql`.
+3. `ALTER DATABASE "CIMS_DB" SET timezone = 'Asia/Dhaka';` (**Assumption**)
 4. Create the first administrator with the `INSERT` at the end of `schema.sql` (change the password first).
 5. **Recommended:** connect the backend with its own database role (not `postgres`) that has only `SELECT, INSERT, UPDATE, DELETE`.
 

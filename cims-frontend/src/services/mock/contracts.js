@@ -1,5 +1,5 @@
 import { repos, delay, ApiError, eqi, assertCan, assertCanModifyContract, canModifyContract, findActiveAssignment, assignmentInfo, isPrivileged } from './core';
-import { isContractPending, linkAssignmentOnCreate, syncAssignmentContractNo, releaseForContract } from './assignments';
+import { isContractPending, linkAssignmentOnCreate, assertCanRenameContract, syncAssignmentContractNo, reserveForContract } from './assignments';
 import { calcTotalPrice, toNum } from '@/utils/calc';
 import { isContainerPackaging } from '@/utils/constants';
 import { useAuthStore } from '@/store/authStore';
@@ -16,6 +16,7 @@ const enrich = (c) => {
     piId: pi?.id ?? null,
     piNo: pi?.piNo ?? null,
     spiCount: pi?.spis?.length ?? 0,
+    lcCount: repos.lcs.filter((l) => l.contractId === c.id).length,
     shipmentId: sh?.id ?? null,
     vesselName: sh?.vesselName ?? null,
     ...assignmentInfo(c),
@@ -35,6 +36,22 @@ function assertUnique(contractNo, exceptId) {
   if (repos.contracts.filter((c) => c.id !== exceptId && eqi(c.contractNo, contractNo)).length) {
     throw new ApiError(`Contract No "${contractNo}" already exists`, 409, 'contractNo');
   }
+}
+
+/**
+ * Deletes everything under a contract: PI (with SPIs), LCs and its part of any shipment (with BL/CI).
+ * A vessel can carry other contracts, so the shipment itself is deleted only when none is left.
+ */
+function removeChildren(contractId) {
+  repos.lcs.filter((l) => l.contractId === contractId).forEach((l) => repos.lcs.remove(l.id));
+  repos.pis.filter((p) => p.contractId === contractId).forEach((p) => repos.pis.remove(p.id));
+  repos.shipments
+    .filter((s) => (s.contracts || []).some((c) => c.contractId === contractId))
+    .forEach((s) => {
+      const rest = s.contracts.filter((c) => c.contractId !== contractId);
+      if (rest.length) repos.shipments.update(s.id, { contracts: rest });
+      else repos.shipments.remove(s.id);
+    });
 }
 
 export const contracts = {
@@ -71,6 +88,7 @@ export const contracts = {
     const current = repos.contracts.find(id);
     if (!current) throw new ApiError('Sales contract not found', 404);
     assertUnique(data.contractNo, id);
+    assertCanRenameContract(current, data.contractNo);
     const next = normalize(data);
     if (findPi(id) && toNum(current.totalQty) !== next.totalQty) {
       throw new ApiError(
@@ -87,10 +105,9 @@ export const contracts = {
     assertCan('sales_contract', 'delete');
     assertCanModifyContract(id);
     await delay();
-    if (findPi(id)) throw new ApiError('This contract has a PI. Delete the PI first.', 409);
-    if (findShipment(id)) throw new ApiError('This contract is linked to a vessel/shipment. Remove it there first.', 409);
     const c = repos.contracts.find(id);
+    removeChildren(id);
     repos.contracts.remove(id);
-    if (c) releaseForContract(c);
+    if (c) reserveForContract(c);
   },
 };

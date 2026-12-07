@@ -125,6 +125,14 @@ export default function LCFormPage() {
     setTimeout(() => lcFieldsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
   };
 
+  // LC currency always follows the contract (also after the contract selection changes).
+  useEffect(() => {
+    if (!contract) return;
+    (lcs || []).forEach((l, i) => {
+      if (l && l.currency !== contract.currency) setValue(`lcs.${i}.currency`, contract.currency);
+    });
+  }, [contract, lcs, setValue]);
+
   // LCs already saved for this contract (the one being edited lives in the form, so it is excluded here).
   const savedLcs = useMemo(() => allLcs.filter((l) => l.contractId === contractId && l.id !== id), [allLcs, contractId, id]);
   const savedValue = round2(savedLcs.reduce((a, l) => a + toNum(latestLcValue(l)), 0));
@@ -367,7 +375,6 @@ export default function LCFormPage() {
                     pi={pi}
                     takenSpiIds={takenSpiIds}
                     usedInForm={lcs.filter((_, j) => j !== i).map((l) => l.spiId)}
-                    currencies={lookups?.currencies ?? ['USD']}
                     insuranceCompanies={lookups?.insuranceCompanies ?? []}
                     onAddInsuranceCompany={addInsuranceCompany}
                     unit={contract.unit}
@@ -472,7 +479,7 @@ function DraggableFab({ title, onClick }) {
   );
 }
 
-function LcCard({ index, pi, takenSpiIds, usedInForm, currencies, insuranceCompanies, onAddInsuranceCompany, unit, tolerance, unitPrice, onRemove }) {
+function LcCard({ index, pi, takenSpiIds, usedInForm, insuranceCompanies, onAddInsuranceCompany, unit, tolerance, unitPrice, onRemove }) {
   const { control, setValue, getValues } = useFormContext();
   const base = `lcs.${index}`;
   const [spiId, currency] = useWatch({ control, name: [`${base}.spiId`, `${base}.currency`] });
@@ -559,7 +566,7 @@ function LcCard({ index, pi, takenSpiIds, usedInForm, currencies, insuranceCompa
           }
           slotProps={{ ...(overAmount ? warnSx : {}), htmlInput: { readOnly: true } }}
         />
-        <RHFText name={`${base}.currency`} label="LC Currency" options={currencies} required />
+        <RHFText name={`${base}.currency`} label="LC Currency" helperText="From the sales contract" slotProps={{ htmlInput: { readOnly: true } }} />
         <RHFText name={`${base}.insuranceCoverNoteNo`} label="Insurance Cover Note No" required />
         <RHFAutocomplete
           name={`${base}.insuranceCompany`}

@@ -8,6 +8,7 @@ const enrich = (lc) => {
   const spi = (pi.spis || []).find((s) => s.id === lc.spiId) || {};
   return {
     ...lc,
+    currency: c.currency,
     contractNo: c.contractNo,
     buyer: c.buyer,
     seller: c.seller,
@@ -31,8 +32,8 @@ function resolveSpi(contractId, spiId) {
 
 function validateLc(header, item, exceptId) {
   if (!header.contractId) throw new ApiError('Please select a sales contract', 400, 'contractId');
-  if (header.lcType === 'USANCE' && toNum(header.paymentDurationDays) <= 0) {
-    throw new ApiError('Payment duration is required for Usance LC', 400, 'paymentDurationDays');
+  if (header.lcType === 'UPAS' && toNum(header.paymentDurationDays) <= 0) {
+    throw new ApiError('Payment duration is required for UPAS LC', 400, 'paymentDurationDays');
   }
   const { pi, spi } = resolveSpi(header.contractId, item.spiId);
   const taken = repos.lcs.filter((l) => l.spiId === item.spiId && l.id !== exceptId)[0];
@@ -68,7 +69,7 @@ function build(header, item, pi) {
     expiryDate: item.expiryDate,
     doneQty: toNum(item.doneQty),
     amount: toNum(item.amount),
-    currency: item.currency,
+    currency: repos.contracts.find(header.contractId)?.currency,
     insuranceCoverNoteNo: item.insuranceCoverNoteNo,
     insuranceCompany: String(item.insuranceCompany ?? '').trim(),
     files: item.files || [],

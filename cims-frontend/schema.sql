@@ -2,9 +2,11 @@
 -- CIMS (Contract & Import Management System) - PostgreSQL schema
 -- Target: PostgreSQL 15 or newer
 --
--- How to run (on a NEW, EMPTY database):
---   createdb -U postgres cims
---   psql -U postgres -d cims -v ON_ERROR_STOP=1 -f schema.sql
+-- How to run (on a NEW, EMPTY database; here: database "CIMS_DB", user "nayem"):
+--   pgAdmin 4: right click the CIMS_DB database > Query Tool, open this file
+--              (folder icon) and press Execute (F5).
+--   or psql:   psql -U nayem -d "CIMS_DB" -v ON_ERROR_STOP=1 -f schema.sql
+-- The script has no database name or user inside, so it runs on any database.
 --
 -- The whole script runs in one transaction. If anything fails, nothing
 -- is created. Design notes are in DataBaseTable.md.
@@ -40,24 +42,24 @@ CREATE TABLE roles (
 );
 
 CREATE TABLE users (
-    id             BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    username       VARCHAR(200) NOT NULL,
-    full_name      VARCHAR(200) NOT NULL,
+    user_id        VARCHAR(200) PRIMARY KEY,
+    user_name      VARCHAR(200) NOT NULL,
     password       VARCHAR(200) NOT NULL,
     role_id        BIGINT       NOT NULL REFERENCES roles (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     is_active      BOOLEAN      NOT NULL DEFAULT TRUE,
     last_login_at  TIMESTAMPTZ,
     created_at     TIMESTAMPTZ  NOT NULL DEFAULT now(),
     updated_at     TIMESTAMPTZ  NOT NULL DEFAULT now(),
-    created_by     BIGINT       REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-    updated_by     BIGINT       REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    created_by     VARCHAR(200)       REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
+    updated_by     VARCHAR(200)       REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
     deleted_at     TIMESTAMPTZ,
-    deleted_by     BIGINT REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-    CONSTRAINT ck_users_username CHECK (username ~ '^[A-Za-z0-9._-]{3,}$'),
-    CONSTRAINT ck_users_full_name CHECK (char_length(btrim(full_name)) >= 2),
+    deleted_by     VARCHAR(200) REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
+    CONSTRAINT ck_users_user_id CHECK (user_id ~ '^[A-Za-z0-9._-]{3,}$'),
+    CONSTRAINT ck_users_user_name CHECK (char_length(btrim(user_name)) >= 2),
     CONSTRAINT ck_users_password CHECK (char_length(password) >= 6)
 );
-CREATE UNIQUE INDEX uq_users_username ON users (lower(username)) WHERE deleted_at IS NULL;
+-- user_id is the primary key: unique ignoring case, and a deleted user_id stays taken.
+CREATE UNIQUE INDEX uq_users_user_id_lower ON users (lower(user_id));
 CREATE INDEX ix_users_role_id ON users (role_id);
 
 CREATE TABLE modules (
@@ -80,17 +82,17 @@ CREATE TABLE permissions (
 );
 
 CREATE TABLE user_permissions (
-    user_id        BIGINT      NOT NULL REFERENCES users (id) ON DELETE CASCADE ON UPDATE RESTRICT,
+    user_id        VARCHAR(200)      NOT NULL REFERENCES users (user_id) ON DELETE CASCADE ON UPDATE CASCADE,
     permission_id  BIGINT      NOT NULL REFERENCES permissions (id) ON DELETE CASCADE ON UPDATE RESTRICT,
     created_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
-    created_by     BIGINT      REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    created_by     VARCHAR(200)      REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
     PRIMARY KEY (user_id, permission_id)
 );
 CREATE INDEX ix_user_permissions_permission_id ON user_permissions (permission_id);
 
 CREATE TABLE user_sessions (
     id            BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    user_id       BIGINT       NOT NULL REFERENCES users (id) ON DELETE CASCADE ON UPDATE RESTRICT,
+    user_id       VARCHAR(200)       NOT NULL REFERENCES users (user_id) ON DELETE CASCADE ON UPDATE CASCADE,
     token_hash    VARCHAR(255) NOT NULL,
     ip_address    INET,
     user_agent    VARCHAR(500),
@@ -114,8 +116,8 @@ CREATE TABLE currencies (
     is_active   BOOLEAN      NOT NULL DEFAULT TRUE,
     created_at  TIMESTAMPTZ  NOT NULL DEFAULT now(),
     updated_at  TIMESTAMPTZ  NOT NULL DEFAULT now(),
-    created_by  BIGINT       REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-    updated_by  BIGINT       REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    created_by  VARCHAR(200)       REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
+    updated_by  VARCHAR(200)       REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
     CONSTRAINT ck_currencies_code CHECK (btrim(code) <> '')
 );
 CREATE UNIQUE INDEX uq_currencies_code ON currencies (lower(code));
@@ -127,8 +129,8 @@ CREATE TABLE units (
     is_active   BOOLEAN      NOT NULL DEFAULT TRUE,
     created_at  TIMESTAMPTZ  NOT NULL DEFAULT now(),
     updated_at  TIMESTAMPTZ  NOT NULL DEFAULT now(),
-    created_by  BIGINT       REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-    updated_by  BIGINT       REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    created_by  VARCHAR(200)       REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
+    updated_by  VARCHAR(200)       REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
     CONSTRAINT ck_units_code CHECK (btrim(code) <> '')
 );
 CREATE UNIQUE INDEX uq_units_code ON units (lower(code));
@@ -140,8 +142,8 @@ CREATE TABLE incoterms (
     is_active   BOOLEAN      NOT NULL DEFAULT TRUE,
     created_at  TIMESTAMPTZ  NOT NULL DEFAULT now(),
     updated_at  TIMESTAMPTZ  NOT NULL DEFAULT now(),
-    created_by  BIGINT       REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-    updated_by  BIGINT       REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    created_by  VARCHAR(200)       REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
+    updated_by  VARCHAR(200)       REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
     CONSTRAINT ck_incoterms_code CHECK (btrim(code) <> '')
 );
 CREATE UNIQUE INDEX uq_incoterms_code ON incoterms (lower(code));
@@ -153,8 +155,8 @@ CREATE TABLE ports (
     is_active   BOOLEAN      NOT NULL DEFAULT TRUE,
     created_at  TIMESTAMPTZ  NOT NULL DEFAULT now(),
     updated_at  TIMESTAMPTZ  NOT NULL DEFAULT now(),
-    created_by  BIGINT       REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-    updated_by  BIGINT       REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    created_by  VARCHAR(200)       REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
+    updated_by  VARCHAR(200)       REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
     CONSTRAINT ck_ports_name CHECK (btrim(name) <> '')
 );
 CREATE UNIQUE INDEX uq_ports_name ON ports (lower(name));
@@ -166,8 +168,8 @@ CREATE TABLE countries (
     is_active   BOOLEAN      NOT NULL DEFAULT TRUE,
     created_at  TIMESTAMPTZ  NOT NULL DEFAULT now(),
     updated_at  TIMESTAMPTZ  NOT NULL DEFAULT now(),
-    created_by  BIGINT       REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-    updated_by  BIGINT       REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    created_by  VARCHAR(200)       REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
+    updated_by  VARCHAR(200)       REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
     CONSTRAINT ck_countries_name CHECK (btrim(name) <> '')
 );
 CREATE UNIQUE INDEX uq_countries_name ON countries (lower(name));
@@ -182,8 +184,8 @@ CREATE TABLE packaging_types (
     is_active               BOOLEAN      NOT NULL DEFAULT TRUE,
     created_at              TIMESTAMPTZ  NOT NULL DEFAULT now(),
     updated_at              TIMESTAMPTZ  NOT NULL DEFAULT now(),
-    created_by              BIGINT       REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-    updated_by              BIGINT       REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    created_by              VARCHAR(200)       REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
+    updated_by              VARCHAR(200)       REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
     CONSTRAINT ck_packaging_types_name CHECK (btrim(name) <> '')
 );
 CREATE UNIQUE INDEX uq_packaging_types_name ON packaging_types (lower(name));
@@ -195,8 +197,8 @@ CREATE TABLE transportation_methods (
     is_active   BOOLEAN      NOT NULL DEFAULT TRUE,
     created_at  TIMESTAMPTZ  NOT NULL DEFAULT now(),
     updated_at  TIMESTAMPTZ  NOT NULL DEFAULT now(),
-    created_by  BIGINT       REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-    updated_by  BIGINT       REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    created_by  VARCHAR(200)       REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
+    updated_by  VARCHAR(200)       REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
     CONSTRAINT ck_transportation_methods_name CHECK (btrim(name) <> '')
 );
 CREATE UNIQUE INDEX uq_transportation_methods_name ON transportation_methods (lower(name));
@@ -208,8 +210,8 @@ CREATE TABLE banks (
     is_active   BOOLEAN      NOT NULL DEFAULT TRUE,
     created_at  TIMESTAMPTZ  NOT NULL DEFAULT now(),
     updated_at  TIMESTAMPTZ  NOT NULL DEFAULT now(),
-    created_by  BIGINT       REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-    updated_by  BIGINT       REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    created_by  VARCHAR(200)       REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
+    updated_by  VARCHAR(200)       REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
     CONSTRAINT ck_banks_name CHECK (btrim(name) <> '')
 );
 CREATE UNIQUE INDEX uq_banks_name ON banks (lower(name));
@@ -221,8 +223,8 @@ CREATE TABLE insurance_companies (
     is_active   BOOLEAN      NOT NULL DEFAULT TRUE,
     created_at  TIMESTAMPTZ  NOT NULL DEFAULT now(),
     updated_at  TIMESTAMPTZ  NOT NULL DEFAULT now(),
-    created_by  BIGINT       REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-    updated_by  BIGINT       REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    created_by  VARCHAR(200)       REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
+    updated_by  VARCHAR(200)       REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
     CONSTRAINT ck_insurance_companies_name CHECK (btrim(name) <> '')
 );
 CREATE UNIQUE INDEX uq_insurance_companies_name ON insurance_companies (lower(name));
@@ -234,8 +236,8 @@ CREATE TABLE lc_amendment_reasons (
     is_active   BOOLEAN      NOT NULL DEFAULT TRUE,
     created_at  TIMESTAMPTZ  NOT NULL DEFAULT now(),
     updated_at  TIMESTAMPTZ  NOT NULL DEFAULT now(),
-    created_by  BIGINT       REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-    updated_by  BIGINT       REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    created_by  VARCHAR(200)       REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
+    updated_by  VARCHAR(200)       REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
     CONSTRAINT ck_lc_amendment_reasons_name CHECK (btrim(name) <> '')
 );
 CREATE UNIQUE INDEX uq_lc_amendment_reasons_name ON lc_amendment_reasons (lower(name));
@@ -247,8 +249,8 @@ CREATE TABLE vessel_types (
     is_active   BOOLEAN      NOT NULL DEFAULT TRUE,
     created_at  TIMESTAMPTZ  NOT NULL DEFAULT now(),
     updated_at  TIMESTAMPTZ  NOT NULL DEFAULT now(),
-    created_by  BIGINT       REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-    updated_by  BIGINT       REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    created_by  VARCHAR(200)       REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
+    updated_by  VARCHAR(200)       REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
     CONSTRAINT ck_vessel_types_name CHECK (btrim(name) <> '')
 );
 CREATE UNIQUE INDEX uq_vessel_types_name ON vessel_types (lower(name));
@@ -262,8 +264,8 @@ CREATE TABLE vessel_statuses (
     is_active   BOOLEAN      NOT NULL DEFAULT TRUE,
     created_at  TIMESTAMPTZ  NOT NULL DEFAULT now(),
     updated_at  TIMESTAMPTZ  NOT NULL DEFAULT now(),
-    created_by  BIGINT       REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-    updated_by  BIGINT       REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    created_by  VARCHAR(200)       REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
+    updated_by  VARCHAR(200)       REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
     CONSTRAINT ck_vessel_statuses_name CHECK (btrim(name) <> ''),
     CONSTRAINT ck_vessel_statuses_default_active CHECK (NOT is_default OR is_active)
 );
@@ -278,8 +280,8 @@ CREATE TABLE discharge_statuses (
     is_active   BOOLEAN      NOT NULL DEFAULT TRUE,
     created_at  TIMESTAMPTZ  NOT NULL DEFAULT now(),
     updated_at  TIMESTAMPTZ  NOT NULL DEFAULT now(),
-    created_by  BIGINT       REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-    updated_by  BIGINT       REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    created_by  VARCHAR(200)       REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
+    updated_by  VARCHAR(200)       REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
     CONSTRAINT ck_discharge_statuses_name CHECK (btrim(name) <> ''),
     CONSTRAINT ck_discharge_statuses_default_active CHECK (NOT is_default OR is_active)
 );
@@ -294,8 +296,8 @@ CREATE TABLE document_types (
     is_active        BOOLEAN      NOT NULL DEFAULT TRUE,
     created_at       TIMESTAMPTZ  NOT NULL DEFAULT now(),
     updated_at       TIMESTAMPTZ  NOT NULL DEFAULT now(),
-    created_by       BIGINT       REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-    updated_by       BIGINT       REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    created_by       VARCHAR(200)       REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
+    updated_by       VARCHAR(200)       REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
     CONSTRAINT ck_document_types_name CHECK (btrim(name) <> '')
 );
 CREATE UNIQUE INDEX uq_document_types_name ON document_types (lower(name));
@@ -310,8 +312,8 @@ CREATE TABLE buyers (
     is_active   BOOLEAN      NOT NULL DEFAULT TRUE,
     created_at  TIMESTAMPTZ  NOT NULL DEFAULT now(),
     updated_at  TIMESTAMPTZ  NOT NULL DEFAULT now(),
-    created_by  BIGINT       REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-    updated_by  BIGINT       REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    created_by  VARCHAR(200)       REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
+    updated_by  VARCHAR(200)       REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
     CONSTRAINT ck_buyers_name CHECK (btrim(name) <> '')
 );
 CREATE UNIQUE INDEX uq_buyers_name ON buyers (lower(name));
@@ -322,8 +324,8 @@ CREATE TABLE sellers (
     is_active   BOOLEAN      NOT NULL DEFAULT TRUE,
     created_at  TIMESTAMPTZ  NOT NULL DEFAULT now(),
     updated_at  TIMESTAMPTZ  NOT NULL DEFAULT now(),
-    created_by  BIGINT       REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-    updated_by  BIGINT       REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    created_by  VARCHAR(200)       REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
+    updated_by  VARCHAR(200)       REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
     CONSTRAINT ck_sellers_name CHECK (btrim(name) <> '')
 );
 CREATE UNIQUE INDEX uq_sellers_name ON sellers (lower(name));
@@ -339,10 +341,10 @@ CREATE TABLE files (
     size_bytes     BIGINT       NOT NULL,
     created_at     TIMESTAMPTZ  NOT NULL DEFAULT now(),
     updated_at     TIMESTAMPTZ  NOT NULL DEFAULT now(),
-    created_by     BIGINT       REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-    updated_by     BIGINT       REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    created_by     VARCHAR(200)       REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
+    updated_by     VARCHAR(200)       REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
     deleted_at     TIMESTAMPTZ,
-    deleted_by     BIGINT REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    deleted_by     VARCHAR(200) REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
     CONSTRAINT uq_files_storage_path UNIQUE (storage_path),
     CONSTRAINT ck_files_size CHECK (size_bytes >= 0 AND size_bytes <= 20971520),
     CONSTRAINT ck_files_extension CHECK (lower(original_name) ~ '\.(pdf|jpg|jpeg|png|doc|docx|xls|xlsx)$')
@@ -351,9 +353,11 @@ CREATE TABLE files (
 -- ---------------------------------------------------------------------
 -- 5. Sales contracts and assignment
 -- ---------------------------------------------------------------------
+-- contract_no is the primary key. Child tables use ON UPDATE CASCADE, so a
+-- contract can still be renamed. To create a soft deleted number again, the
+-- backend reuses (overwrites and undeletes) that row.
 CREATE TABLE sales_contracts (
-    id                 BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    contract_no        VARCHAR(60)     NOT NULL,
+    contract_no        VARCHAR(60)     PRIMARY KEY,
     contract_date      DATE            NOT NULL DEFAULT CURRENT_DATE,
     status             contract_status NOT NULL DEFAULT 'ACTIVE',
     buyer_id           BIGINT          NOT NULL REFERENCES buyers (id)     ON DELETE RESTRICT ON UPDATE RESTRICT,
@@ -376,10 +380,10 @@ CREATE TABLE sales_contracts (
     remarks            VARCHAR(1000),
     created_at         TIMESTAMPTZ     NOT NULL DEFAULT now(),
     updated_at         TIMESTAMPTZ     NOT NULL DEFAULT now(),
-    created_by         BIGINT          REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-    updated_by         BIGINT          REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    created_by         VARCHAR(200)          REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
+    updated_by         VARCHAR(200)          REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
     deleted_at         TIMESTAMPTZ,
-    deleted_by         BIGINT REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    deleted_by         VARCHAR(200) REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
     CONSTRAINT ck_sales_contracts_contract_no CHECK (btrim(contract_no) <> ''),
     CONSTRAINT ck_sales_contracts_tolerance CHECK (tolerance_pct >= 0 AND tolerance_pct <= 100),
     CONSTRAINT ck_sales_contracts_total_qty CHECK (total_qty > 0),
@@ -389,7 +393,7 @@ CREATE TABLE sales_contracts (
     CONSTRAINT ck_sales_contracts_per_container CHECK (per_container_qty IS NULL OR per_container_qty > 0),
     CONSTRAINT ck_sales_contracts_shipment_period CHECK (shipment_to >= shipment_from)
 );
-CREATE UNIQUE INDEX uq_sales_contracts_contract_no ON sales_contracts (lower(contract_no)) WHERE deleted_at IS NULL;
+CREATE UNIQUE INDEX uq_sales_contracts_contract_no ON sales_contracts (lower(contract_no));
 CREATE INDEX ix_sales_contracts_buyer_id      ON sales_contracts (buyer_id);
 CREATE INDEX ix_sales_contracts_seller_id     ON sales_contracts (seller_id);
 CREATE INDEX ix_sales_contracts_incoterm_id   ON sales_contracts (incoterm_id);
@@ -407,39 +411,39 @@ CREATE INDEX ix_sales_contracts_commodity_trgm ON sales_contracts USING gin (com
 CREATE TABLE contract_assignments (
     id           BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     contract_no  VARCHAR(60)       NOT NULL,
-    contract_id  BIGINT            REFERENCES sales_contracts (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-    assigned_to  BIGINT            NOT NULL REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-    assigned_by  BIGINT            REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    linked_contract_no VARCHAR(60) REFERENCES sales_contracts (contract_no) ON DELETE RESTRICT ON UPDATE CASCADE,
+    assigned_to  VARCHAR(200)            NOT NULL REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
+    assigned_by  VARCHAR(200)            REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
     assigned_at  TIMESTAMPTZ       NOT NULL DEFAULT now(),
     status       assignment_status NOT NULL DEFAULT 'active',
     created_at   TIMESTAMPTZ       NOT NULL DEFAULT now(),
     updated_at   TIMESTAMPTZ       NOT NULL DEFAULT now(),
-    created_by   BIGINT            REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-    updated_by   BIGINT            REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    created_by   VARCHAR(200)            REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
+    updated_by   VARCHAR(200)            REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
     CONSTRAINT ck_contract_assignments_contract_no CHECK (btrim(contract_no) <> '')
 );
 CREATE UNIQUE INDEX uq_contract_assignments_active_no
     ON contract_assignments (lower(contract_no)) WHERE status = 'active';
 CREATE UNIQUE INDEX uq_contract_assignments_active_contract
-    ON contract_assignments (contract_id) WHERE status = 'active' AND contract_id IS NOT NULL;
-CREATE INDEX ix_contract_assignments_contract_id ON contract_assignments (contract_id);
+    ON contract_assignments (linked_contract_no) WHERE status = 'active' AND linked_contract_no IS NOT NULL;
+CREATE INDEX ix_contract_assignments_linked_no ON contract_assignments (linked_contract_no);
 CREATE INDEX ix_contract_assignments_assigned_to ON contract_assignments (assigned_to, status);
 CREATE INDEX ix_contract_assignments_assigned_by ON contract_assignments (assigned_by);
 
 CREATE TABLE contract_assignment_history (
     id              BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     contract_no     VARCHAR(60)       NOT NULL,
-    contract_id     BIGINT            REFERENCES sales_contracts (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    linked_contract_no VARCHAR(60)    REFERENCES sales_contracts (contract_no) ON DELETE RESTRICT ON UPDATE CASCADE,
     action          assignment_action NOT NULL,
-    from_user_id    BIGINT            REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    from_user_id    VARCHAR(200)            REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
     from_user_name  VARCHAR(200),
-    to_user_id      BIGINT            REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    to_user_id      VARCHAR(200)            REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
     to_user_name    VARCHAR(200),
-    done_by_id      BIGINT            REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    done_by_id      VARCHAR(200)            REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
     done_by_name    VARCHAR(200)      NOT NULL DEFAULT 'System',
     done_at         TIMESTAMPTZ       NOT NULL DEFAULT now()
 );
-CREATE INDEX ix_assignment_history_contract    ON contract_assignment_history (contract_id, done_at DESC);
+CREATE INDEX ix_assignment_history_contract    ON contract_assignment_history (linked_contract_no, done_at DESC);
 CREATE INDEX ix_assignment_history_contract_no ON contract_assignment_history (lower(contract_no), done_at DESC);
 CREATE INDEX ix_assignment_history_from_user   ON contract_assignment_history (from_user_id);
 CREATE INDEX ix_assignment_history_to_user     ON contract_assignment_history (to_user_id);
@@ -450,7 +454,7 @@ CREATE INDEX ix_assignment_history_done_by     ON contract_assignment_history (d
 -- ---------------------------------------------------------------------
 CREATE TABLE proforma_invoices (
     id                 BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    contract_id        BIGINT        NOT NULL REFERENCES sales_contracts (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    contract_no        VARCHAR(60)   NOT NULL REFERENCES sales_contracts (contract_no) ON DELETE RESTRICT ON UPDATE CASCADE,
     pi_no              VARCHAR(60)   NOT NULL,
     pi_date            DATE          NOT NULL DEFAULT CURRENT_DATE,
     pi_validity        DATE          NOT NULL,
@@ -459,18 +463,18 @@ CREATE TABLE proforma_invoices (
     discharge_port_id  BIGINT        NOT NULL REFERENCES ports (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     created_at         TIMESTAMPTZ   NOT NULL DEFAULT now(),
     updated_at         TIMESTAMPTZ   NOT NULL DEFAULT now(),
-    created_by         BIGINT        REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-    updated_by         BIGINT        REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    created_by         VARCHAR(200)        REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
+    updated_by         VARCHAR(200)        REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
     deleted_at         TIMESTAMPTZ,
-    deleted_by         BIGINT REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    deleted_by         VARCHAR(200) REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
     CONSTRAINT ck_proforma_invoices_pi_no CHECK (btrim(pi_no) <> ''),
     CONSTRAINT ck_proforma_invoices_validity CHECK (pi_validity >= pi_date),
     CONSTRAINT ck_proforma_invoices_unit_price CHECK (unit_price > 0)
 );
 -- One PI per contract.
-CREATE UNIQUE INDEX uq_proforma_invoices_contract ON proforma_invoices (contract_id) WHERE deleted_at IS NULL;
+CREATE UNIQUE INDEX uq_proforma_invoices_contract ON proforma_invoices (contract_no) WHERE deleted_at IS NULL;
 CREATE UNIQUE INDEX uq_proforma_invoices_pi_no    ON proforma_invoices (lower(pi_no)) WHERE deleted_at IS NULL;
-CREATE INDEX ix_proforma_invoices_contract_id       ON proforma_invoices (contract_id);
+CREATE INDEX ix_proforma_invoices_contract_no       ON proforma_invoices (contract_no);
 CREATE INDEX ix_proforma_invoices_loading_port_id   ON proforma_invoices (loading_port_id);
 CREATE INDEX ix_proforma_invoices_discharge_port_id ON proforma_invoices (discharge_port_id);
 CREATE INDEX ix_proforma_invoices_pi_no_trgm        ON proforma_invoices USING gin (pi_no gin_trgm_ops);
@@ -483,10 +487,10 @@ CREATE TABLE spis (
     qty         NUMERIC(18,3) NOT NULL,
     created_at  TIMESTAMPTZ   NOT NULL DEFAULT now(),
     updated_at  TIMESTAMPTZ   NOT NULL DEFAULT now(),
-    created_by  BIGINT        REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-    updated_by  BIGINT        REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    created_by  VARCHAR(200)        REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
+    updated_by  VARCHAR(200)        REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
     deleted_at  TIMESTAMPTZ,
-    deleted_by  BIGINT REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    deleted_by  VARCHAR(200) REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
     CONSTRAINT ck_spis_seq_no CHECK (seq_no > 0),
     CONSTRAINT ck_spis_spi_no CHECK (btrim(spi_no) <> ''),
     CONSTRAINT ck_spis_qty CHECK (qty > 0)
@@ -514,10 +518,10 @@ CREATE TABLE letters_of_credit (
     insurance_company_id     BIGINT        NOT NULL REFERENCES insurance_companies (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     created_at               TIMESTAMPTZ   NOT NULL DEFAULT now(),
     updated_at               TIMESTAMPTZ   NOT NULL DEFAULT now(),
-    created_by               BIGINT        REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-    updated_by               BIGINT        REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    created_by               VARCHAR(200)        REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
+    updated_by               VARCHAR(200)        REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
     deleted_at               TIMESTAMPTZ,
-    deleted_by               BIGINT REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    deleted_by               VARCHAR(200) REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
     CONSTRAINT ck_letters_of_credit_lc_no CHECK (btrim(lc_no) <> ''),
     CONSTRAINT ck_letters_of_credit_duration CHECK (payment_duration_days IS NULL OR payment_duration_days >= 0),
     CONSTRAINT ck_letters_of_credit_upas CHECK (
@@ -549,8 +553,8 @@ CREATE TABLE lc_amendments (
     remarks            VARCHAR(500),
     created_at         TIMESTAMPTZ   NOT NULL DEFAULT now(),
     updated_at         TIMESTAMPTZ   NOT NULL DEFAULT now(),
-    created_by         BIGINT        REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-    updated_by         BIGINT        REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    created_by         VARCHAR(200)        REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
+    updated_by         VARCHAR(200)        REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
     CONSTRAINT uq_lc_amendments_lc_seq UNIQUE (lc_id, seq_no) DEFERRABLE INITIALLY IMMEDIATE,
     CONSTRAINT ck_lc_amendments_seq_no CHECK (seq_no > 0),
     CONSTRAINT ck_lc_amendments_new_value CHECK (new_value > 0),
@@ -589,10 +593,10 @@ CREATE TABLE shipments (
     shipping_date     DATE,
     created_at        TIMESTAMPTZ   NOT NULL DEFAULT now(),
     updated_at        TIMESTAMPTZ   NOT NULL DEFAULT now(),
-    created_by        BIGINT        REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-    updated_by        BIGINT        REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    created_by        VARCHAR(200)        REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
+    updated_by        VARCHAR(200)        REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
     deleted_at        TIMESTAMPTZ,
-    deleted_by        BIGINT REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    deleted_by        VARCHAR(200) REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
     CONSTRAINT ck_shipments_vessel_name CHECK (btrim(vessel_name) <> ''),
     CONSTRAINT ck_shipments_imo_no CHECK (imo_no ~ '^[0-9]{7}$'),
     CONSTRAINT ck_shipments_demurrage CHECK (demurrage_rate IS NULL OR demurrage_rate >= 0)
@@ -610,7 +614,7 @@ CREATE INDEX ix_shipments_vessel_name_trgm ON shipments USING gin (vessel_name g
 CREATE TABLE shipment_contracts (
     id                       BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     shipment_id              BIGINT        NOT NULL REFERENCES shipments (id) ON DELETE CASCADE ON UPDATE RESTRICT,
-    contract_id              BIGINT        NOT NULL REFERENCES sales_contracts (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    contract_no              VARCHAR(60)   NOT NULL REFERENCES sales_contracts (contract_no) ON DELETE RESTRICT ON UPDATE CASCADE,
     discharge_against        discharge_basis,
     loi_status_id            BIGINT        NOT NULL REFERENCES discharge_statuses (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     obl_status_id            BIGINT        NOT NULL REFERENCES discharge_statuses (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
@@ -622,19 +626,19 @@ CREATE TABLE shipment_contracts (
     doc_payment_date         DATE,
     created_at               TIMESTAMPTZ   NOT NULL DEFAULT now(),
     updated_at               TIMESTAMPTZ   NOT NULL DEFAULT now(),
-    created_by               BIGINT        REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-    updated_by               BIGINT        REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    created_by               VARCHAR(200)        REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
+    updated_by               VARCHAR(200)        REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
     deleted_at               TIMESTAMPTZ,
-    deleted_by               BIGINT REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    deleted_by               VARCHAR(200) REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
     CONSTRAINT ck_shipment_contracts_duty_qty CHECK (duty_paid_qty IS NULL OR duty_paid_qty >= 0),
     CONSTRAINT ck_shipment_contracts_permission_qty CHECK (discharge_permission_qty IS NULL OR discharge_permission_qty >= 0),
     CONSTRAINT ck_shipment_contracts_import_permit_qty CHECK (import_permit_qty IS NULL OR import_permit_qty >= 0)
 );
 -- A contract can be on only one vessel. Drop this index to allow partial shipments later.
-CREATE UNIQUE INDEX uq_shipment_contracts_contract ON shipment_contracts (contract_id) WHERE deleted_at IS NULL;
-CREATE UNIQUE INDEX uq_shipment_contracts_pair     ON shipment_contracts (shipment_id, contract_id) WHERE deleted_at IS NULL;
+CREATE UNIQUE INDEX uq_shipment_contracts_contract ON shipment_contracts (contract_no) WHERE deleted_at IS NULL;
+CREATE UNIQUE INDEX uq_shipment_contracts_pair     ON shipment_contracts (shipment_id, contract_no) WHERE deleted_at IS NULL;
 CREATE INDEX ix_shipment_contracts_shipment_id   ON shipment_contracts (shipment_id);
-CREATE INDEX ix_shipment_contracts_contract_id   ON shipment_contracts (contract_id);
+CREATE INDEX ix_shipment_contracts_contract_no   ON shipment_contracts (contract_no);
 CREATE INDEX ix_shipment_contracts_loi_status_id ON shipment_contracts (loi_status_id);
 CREATE INDEX ix_shipment_contracts_obl_status_id ON shipment_contracts (obl_status_id);
 
@@ -650,10 +654,10 @@ CREATE TABLE bl_ci_records (
     ci_amount             NUMERIC(18,2),
     created_at            TIMESTAMPTZ   NOT NULL DEFAULT now(),
     updated_at            TIMESTAMPTZ   NOT NULL DEFAULT now(),
-    created_by            BIGINT        REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-    updated_by            BIGINT        REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    created_by            VARCHAR(200)        REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
+    updated_by            VARCHAR(200)        REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
     deleted_at            TIMESTAMPTZ,
-    deleted_by            BIGINT REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    deleted_by            VARCHAR(200) REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
     CONSTRAINT ck_bl_ci_records_bl_no CHECK (bl_no IS NULL OR btrim(bl_no) <> ''),
     CONSTRAINT ck_bl_ci_records_ci_no CHECK (ci_no IS NULL OR btrim(ci_no) <> ''),
     CONSTRAINT ck_bl_ci_records_bl_qty CHECK (bl_qty IS NULL OR bl_qty >= 0),
@@ -671,8 +675,8 @@ CREATE TABLE shipment_documents (
     document_type_id  BIGINT      NOT NULL REFERENCES document_types (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     created_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
-    created_by        BIGINT      REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-    updated_by        BIGINT      REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    created_by        VARCHAR(200)      REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
+    updated_by        VARCHAR(200)      REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
     CONSTRAINT uq_shipment_documents_type UNIQUE (shipment_id, document_type_id)
 );
 CREATE INDEX ix_shipment_documents_document_type_id ON shipment_documents (document_type_id);
@@ -681,10 +685,10 @@ CREATE INDEX ix_shipment_documents_document_type_id ON shipment_documents (docum
 -- 9. File link tables (one file belongs to one record)
 -- ---------------------------------------------------------------------
 CREATE TABLE sales_contract_files (
-    contract_id  BIGINT      NOT NULL REFERENCES sales_contracts (id) ON DELETE CASCADE ON UPDATE RESTRICT,
+    contract_no  VARCHAR(60) NOT NULL REFERENCES sales_contracts (contract_no) ON DELETE CASCADE ON UPDATE CASCADE,
     file_id      BIGINT      NOT NULL REFERENCES files (id) ON DELETE CASCADE ON UPDATE RESTRICT,
     created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
-    PRIMARY KEY (contract_id, file_id),
+    PRIMARY KEY (contract_no, file_id),
     CONSTRAINT uq_sales_contract_files_file UNIQUE (file_id)
 );
 
@@ -845,6 +849,38 @@ CREATE TRIGGER trg_shipment_contracts_soft_delete
     FOR EACH ROW WHEN (OLD.deleted_at IS NULL AND NEW.deleted_at IS NOT NULL)
     EXECUTE FUNCTION shipment_contracts_cascade_soft_delete();
 
+-- Soft delete of a contract soft deletes its LCs, PI (SPIs follow) and its
+-- shipment rows (BL/CI follow). A shipment with no contract left is deleted too.
+CREATE FUNCTION sales_contracts_cascade_soft_delete() RETURNS trigger
+LANGUAGE plpgsql AS $$
+DECLARE
+    ship_ids BIGINT[];
+BEGIN
+    UPDATE letters_of_credit l SET deleted_at = NEW.deleted_at, deleted_by = NEW.deleted_by, updated_by = NEW.updated_by
+    FROM spis s JOIN proforma_invoices p ON p.id = s.pi_id
+    WHERE l.spi_id = s.id AND p.contract_no = NEW.contract_no AND l.deleted_at IS NULL;
+
+    UPDATE proforma_invoices SET deleted_at = NEW.deleted_at, deleted_by = NEW.deleted_by, updated_by = NEW.updated_by
+    WHERE contract_no = NEW.contract_no AND deleted_at IS NULL;
+
+    SELECT array_agg(shipment_id) INTO ship_ids FROM shipment_contracts
+    WHERE contract_no = NEW.contract_no AND deleted_at IS NULL;
+
+    UPDATE shipment_contracts SET deleted_at = NEW.deleted_at, deleted_by = NEW.deleted_by, updated_by = NEW.updated_by
+    WHERE contract_no = NEW.contract_no AND deleted_at IS NULL;
+
+    UPDATE shipments sh SET deleted_at = NEW.deleted_at, deleted_by = NEW.deleted_by, updated_by = NEW.updated_by
+    WHERE sh.id = ANY (ship_ids) AND sh.deleted_at IS NULL
+      AND NOT EXISTS (SELECT 1 FROM shipment_contracts sc WHERE sc.shipment_id = sh.id AND sc.deleted_at IS NULL);
+    RETURN NULL;
+END;
+$$;
+
+CREATE TRIGGER trg_sales_contracts_soft_delete
+    AFTER UPDATE OF deleted_at ON sales_contracts
+    FOR EACH ROW WHEN (OLD.deleted_at IS NULL AND NEW.deleted_at IS NOT NULL)
+    EXECUTE FUNCTION sales_contracts_cascade_soft_delete();
+
 -- 10.5 per_container_qty is required (> 0) when the packaging type needs it, and must be empty otherwise.
 --      (An LC may now be deleted while BL/CI data exists: BL/CI no longer depends on an open LC.)
 CREATE FUNCTION sales_contracts_check_container_qty() RETURNS trigger
@@ -869,20 +905,21 @@ CREATE TRIGGER trg_sales_contracts_container_qty
     BEFORE INSERT OR UPDATE OF packaging_type_id, per_container_qty ON sales_contracts
     FOR EACH ROW EXECUTE FUNCTION sales_contracts_check_container_qty();
 
--- 10.6 Renaming a contract also updates the number on its active assignment.
-CREATE FUNCTION sales_contracts_sync_assignment_no() RETURNS trigger
+-- 10.6 A linked assignment always shows the number of its contract
+--      (this also covers a rename, which arrives through ON UPDATE CASCADE).
+CREATE FUNCTION contract_assignments_sync_no() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
-    UPDATE contract_assignments SET contract_no = NEW.contract_no, updated_by = NEW.updated_by
-    WHERE contract_id = NEW.id AND status = 'active';
-    RETURN NULL;
+    IF NEW.linked_contract_no IS NOT NULL THEN
+        NEW.contract_no := NEW.linked_contract_no;
+    END IF;
+    RETURN NEW;
 END;
 $$;
 
-CREATE TRIGGER trg_sales_contracts_sync_assignment_no
-    AFTER UPDATE OF contract_no ON sales_contracts
-    FOR EACH ROW WHEN (OLD.contract_no IS DISTINCT FROM NEW.contract_no)
-    EXECUTE FUNCTION sales_contracts_sync_assignment_no();
+CREATE TRIGGER trg_contract_assignments_sync_no
+    BEFORE INSERT OR UPDATE OF contract_no, linked_contract_no ON contract_assignments
+    FOR EACH ROW EXECUTE FUNCTION contract_assignments_sync_no();
 
 -- ---------------------------------------------------------------------
 -- 11. Views for calculated values (never stored in tables)
@@ -890,7 +927,7 @@ CREATE TRIGGER trg_sales_contracts_sync_assignment_no
 CREATE VIEW v_spi_details AS
 SELECT s.id                                 AS spi_id,
        s.pi_id,
-       p.contract_id,
+       p.contract_no,
        s.seq_no,
        s.spi_no,
        s.qty,
@@ -928,7 +965,7 @@ SELECT x.*,
 FROM (
     SELECT l.id                             AS lc_id,
            l.lc_no,
-           p.contract_id,
+           p.contract_no,
            s.pi_id,
            l.spi_id,
            c.currency_id,
@@ -950,7 +987,7 @@ FROM (
     FROM letters_of_credit l
     JOIN spis s              ON s.id = l.spi_id
     JOIN proforma_invoices p ON p.id = s.pi_id
-    JOIN sales_contracts c   ON c.id = p.contract_id
+    JOIN sales_contracts c   ON c.contract_no = p.contract_no
     JOIN currencies cur      ON cur.id = c.currency_id
     WHERE l.deleted_at IS NULL
 ) x;
@@ -1081,7 +1118,7 @@ INSERT INTO document_types (name, sort_order, is_pinned_first) VALUES
 -- ---------------------------------------------------------------------
 COMMENT ON TABLE roles IS 'User roles: SYSTEM_ADMIN, ADMIN, USER. The application code depends on these codes.';
 COMMENT ON TABLE users IS 'Application users. Soft deleted with deleted_at.';
-COMMENT ON COLUMN users.username IS 'Login ID (userId in the frontend). Unique, not case sensitive.';
+COMMENT ON COLUMN users.user_id IS 'Primary key and login ID (userId in the frontend). Unique, not case sensitive.';
 COMMENT ON COLUMN users.password IS 'PLAIN TEXT by owner decision, so the System Administrator can read it. Never return it to other roles and protect database access and backups.';
 COMMENT ON COLUMN users.is_active IS 'FALSE = user cannot sign in. The backend must also release the user''s assignments.';
 COMMENT ON TABLE modules IS 'Application modules used by the permission grid.';
@@ -1103,7 +1140,7 @@ COMMENT ON COLUMN sales_contracts.tolerance_pct IS 'Allowed +/- percent for SPI 
 COMMENT ON COLUMN sales_contracts.total_price IS 'Calculated by the database: total_qty x unit_price. Do not insert or update it.';
 COMMENT ON COLUMN sales_contracts.currency_id IS 'Currency of the contract and of all its LCs. Do not change it after an LC exists.';
 COMMENT ON TABLE contract_assignments IS 'Which user owns a contract or a reserved contract number.';
-COMMENT ON COLUMN contract_assignments.contract_id IS 'NULL while the contract number is only reserved.';
+COMMENT ON COLUMN contract_assignments.linked_contract_no IS 'NULL while the contract number is only reserved.';
 COMMENT ON TABLE contract_assignment_history IS 'Append-only trail of assignment actions. Names are saved as they were at that time.';
 
 COMMENT ON TABLE proforma_invoices IS 'Proforma invoice (PI). One per sales contract.';
@@ -1135,7 +1172,7 @@ COMMIT;
 -- AFTER RUNNING THIS SCRIPT: create the first System Administrator.
 -- Change the password, then run:
 --
--- INSERT INTO users (username, full_name, password, role_id)
+-- INSERT INTO users (user_id, user_name, password, role_id)
 -- SELECT 'admin', 'System Administrator', 'ChangeMe#123', id
 -- FROM roles WHERE code = 'SYSTEM_ADMIN';
 -- =====================================================================

@@ -1,6 +1,6 @@
 import { readJSON, writeJSON, clearAll } from '../storage';
 import { clearFiles } from '../fileStore';
-import { repos } from './core';
+import { repos, renameUserRefs } from './core';
 import { hashPassword } from './authUsers';
 import { migrateAssignments } from './assignments';
 import { calcSpiAmount, calcTotalPrice } from '@/utils/calc';
@@ -18,8 +18,8 @@ const sampleFile = (name) => ({
 
 async function seed() {
   repos.users.replaceAll([
-    { id: 'u_admin', userId: 'admin', name: 'System Administrator', role: 'SYSTEM_ADMIN', active: true, password: 'admin123', passwordHash: await hashPassword('admin123'), createdAt: new Date().toISOString() },
-    { id: 'u_demo', userId: 'user', name: 'Commercial Officer', role: 'USER', active: true, password: 'user123', passwordHash: await hashPassword('user123'), createdAt: new Date().toISOString() },
+    { id: 'admin', userId: 'admin', name: 'System Administrator', role: 'SYSTEM_ADMIN', active: true, password: 'admin123', passwordHash: await hashPassword('admin123'), createdAt: new Date().toISOString() },
+    { id: 'user', userId: 'user', name: 'Commercial Officer', role: 'USER', active: true, password: 'user123', passwordHash: await hashPassword('user123'), createdAt: new Date().toISOString() },
   ]);
 
   const now = new Date().toISOString();
@@ -61,13 +61,13 @@ async function seed() {
   };
   c2.totalPrice = calcTotalPrice(c2.totalQty, c2.unitPrice);
   const pi2 = {
-    id: 'pi_yp002', contractId: c2.id, piNo: 'PPE-PI-5520', lcType: 'USANCE', spiDate: '2026-09-10', spiValidity: '2026-11-10', unitPrice: 410,
+    id: 'pi_yp002', contractId: c2.id, piNo: 'PPE-PI-5520', lcType: 'UPAS', spiDate: '2026-09-10', spiValidity: '2026-11-10', unitPrice: 410,
     pol: 'Vancouver, Canada', pod: 'Chattogram, Bangladesh', files: [],
     spis: [1, 2, 3].map((n) => ({ id: `spi_yp_${n}`, spiNo: `PPE-PI-5520/${n}`, qty: 4000, amount: calcSpiAmount(4000, 410) })),
     ...stamp,
   };
   const lcs2 = pi2.spis.slice(0, 2).map((s, i) => ({
-    id: `lc_yp_${i + 1}`, contractId: c2.id, piId: pi2.id, spiId: s.id, lcType: 'USANCE', paymentDurationDays: 180, bank: 'Eastern Bank PLC',
+    id: `lc_yp_${i + 1}`, contractId: c2.id, piId: pi2.id, spiId: s.id, lcType: 'UPAS', paymentDurationDays: 180, bank: 'Eastern Bank PLC',
     lcNo: `EBL-UPAS-26-${String(880 + i)}`, issueDate: '2026-09-18', expiryDate: '2026-11-28', doneQty: s.qty, amount: s.amount,
     currency: 'USD', insuranceCoverNoteNo: `ICN/2026/${8800 + i}`, insuranceCompany: 'Green Delta Insurance PLC', files: [], amendments: [], ...stamp,
   }));
@@ -98,7 +98,7 @@ async function seed() {
     ...stamp,
   };
 
-  repos.contracts.replaceAll([c1, c2, c3].map((c) => ({ ...c, createdById: 'u_demo', createdByName: 'Commercial Officer' })));
+  repos.contracts.replaceAll([c1, c2, c3].map((c) => ({ ...c, createdById: 'user', createdByName: 'Commercial Officer' })));
   repos.pis.replaceAll([pi1, pi2]);
   repos.lcs.replaceAll([...lcs1, ...lcs2]);
   repos.shipments.replaceAll([shipment]);
@@ -110,9 +110,15 @@ async function seed() {
 
 export async function ensureSeeded() {
   if (readJSON('seedVersion', 0) >= SEED_VERSION) {
+    // Migration: a user is identified by userId (no separate id).
+    repos.users.all().filter((u) => u.id !== u.userId).forEach((u) => renameUserRefs(u.id, u.userId));
+    // Migration: the old 'USANCE' LC type is now 'UPAS'.
+    for (const repo of [repos.lcs, repos.pis]) {
+      repo.replaceAll(repo.all().map((r) => (r.lcType === 'USANCE' ? { ...r, lcType: 'UPAS' } : r)));
+    }
     // Migration: the original seeded admin becomes the System Administrator.
-    const legacy = repos.users.find('u_admin');
-    if (legacy && legacy.role === 'ADMIN') repos.users.update('u_admin', { role: 'SYSTEM_ADMIN' });
+    const legacy = repos.users.find('admin');
+    if (legacy && legacy.role === 'ADMIN') repos.users.update('admin', { role: 'SYSTEM_ADMIN' });
     migrateAssignments(); // one-time: existing contracts → creator (or System Administrator)
     return;
   }

@@ -87,6 +87,22 @@ export const repos = {
   contractAssignmentHistory: createRepository('contractAssignmentHistory', 'cah_'),
 };
 
+const USER_REF_FIELDS = ['createdById', 'updatedById', 'assignedTo', 'assignedBy', 'transferredTo', 'fromUser', 'toUser', 'doneBy'];
+
+/** Changes a userId everywhere it is used (the database does this with ON UPDATE CASCADE). */
+export function renameUserRefs(from, to) {
+  for (const [name, repo] of Object.entries(repos)) {
+    repo.replaceAll(
+      repo.all().map((row) => {
+        const next = { ...row };
+        if (name === 'users' && next.id === from) next.id = to;
+        for (const f of USER_REF_FIELDS) if (next[f] === from) next[f] = to;
+        return next;
+      }),
+    );
+  }
+}
+
 export const eqi = (a, b) => String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase();
 
 /** Server-side style guard (mock): rejects actions the signed-in user has no permission for. */

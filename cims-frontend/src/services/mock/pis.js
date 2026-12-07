@@ -44,6 +44,11 @@ function validate(data, existingId) {
   if (!spis.length) throw new ApiError('Add at least one SPI');
   const nos = spis.map((s) => String(s.spiNo).trim().toLowerCase());
   if (new Set(nos).size !== nos.length) throw new ApiError('SPI numbers must be unique within the PI');
+  // SPI No is unique across all PIs, not only inside this one.
+  for (const other2 of repos.pis.filter((p) => p.id !== existingId)) {
+    const dup = (other2.spis || []).find((x) => nos.some((n) => eqi(n, x.spiNo)));
+    if (dup) throw new ApiError(`SPI No "${dup.spiNo}" already exists in PI ${other2.piNo}`, 409);
+  }
   if (spis.some((s) => toNum(s.qty) <= 0)) throw new ApiError('Every SPI quantity must be greater than zero');
 
   // Tolerance comes from the sales contract.
