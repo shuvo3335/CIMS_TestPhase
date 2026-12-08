@@ -37,6 +37,25 @@ Build **one phase at a time**. A request such as "do Phase 2" means Phase 2 only
 
 ---
 
+## 0.1 Owner preferences and current state (read in a new session)
+
+**Where we are (2026-12-08):** Phases 0 to 6 are done. Frontend step 1 (sign-in, users, master data) is connected. **Next: Phase 7.**
+
+**How the owner wants to work:**
+- Reply in Banglish or English (no Bangla script).
+- Do not change the frontend design. Connect modules through `src/services/http/`; ask before touching any screen file.
+- Connect ready modules early. Next frontend step, after Phase 7: contracts, assignments and file upload together (with 12.1 file open and download).
+- Master Data save errors show only "Save failed. Data not saved."; the real reason stays in the network response. The Users form keeps its field messages.
+- After a phase, the owner often asks for a live HTTP test of all its APIs. Test on `CIMS_DB_TEST`, never with the owner's real accounts. For browser tests: backend with `CIMS_TEST_DB=1` on port 5077 and a second frontend on port 5174 (port 5060 is blocked by `fetch`).
+- The owner commits to git. Do not commit.
+
+**Open at this moment:**
+- Git: the root `.gitignore` ignores the whole `cims-backend/` folder, so no backend file is in git. The `.env` lines in `cims-backend/.gitignore` are commented out: restore them before the folder is un-ignored.
+- Phase 7 uses the two defaults of section 9 (rename to a deleted number is blocked; read access map). The owner was told and has not objected.
+- Phase 7 or its frontend step must handle contract numbers with `/` in screen links.
+
+---
+
 ## 1. Decisions
 
 | Item | Choice |
@@ -339,25 +358,27 @@ User shape (as the mock): `{ id, userId, name, role, active, permissions: { modu
 **Exit check:** create a user with some permissions, sign in as that user, get 403 on a forbidden action.
 
 ### Phase 4: Master data
-- [ ] `GET /lookups`: all groups in one response, each item `{ id, name, isActive, ...flags }`.
-- [ ] `POST /lookups/:group`, `PATCH /lookups/:group/:id`, `DELETE /lookups/:group/:id` (`settings` create, edit, delete). One generic service; the group names come from a fixed list, never from raw input into SQL.
-- [ ] Remove = `is_active = FALSE`. Permanent delete only if unused. Adding an old name reactivates it. Names unique ignoring case.
-- [ ] Quick add: `POST /lookups/ports/quick` (PI or shipment rights), `/sellers/quick` (contract rights), `/insurance-companies/quick` (LC rights).
-- [ ] Flags: one default vessel status and discharge status, one pinned document type. Block changing `requires_container_qty` on a packaging type in use. Changing `is_final` can clash with the open voyage rule → 409.
+- [x] `GET /lookups`: all groups in one response, each item `{ id, name, isActive, ...flags }`.
+- [x] `POST /lookups/:group`, `PATCH /lookups/:group/:id`, `DELETE /lookups/:group/:id` (`settings` create, edit, delete). One generic service; the group names come from a fixed list, never from raw input into SQL.
+- [x] Remove = `is_active = FALSE`. Permanent delete only if unused. Adding an old name reactivates it. Names unique ignoring case.
+- [x] Quick add: `POST /lookups/ports/quick` (PI or shipment rights), `/sellers/quick` (contract rights), `/insuranceCompanies/quick` (LC rights).
+- [x] Flags: one default vessel status and discharge status, one pinned document type. Block changing `requires_container_qty` on a packaging type in use. Changing `is_final` can clash with the open voyage rule → 409.
 
 **Tests:** add, rename, deactivate, reactivate, delete unused and used, quick add rights, flag rules.
 **Exit check:** manage a bank and a vessel status end to end.
 
 ### Phase 5: File service
-- [ ] `upload.js`, `POST /files` (staging), `GET /files/:id`, `GET /files/:id/download`.
-- [ ] Service functions used by later phases: `attach`, `detach`, `moveToContractFolder`, `renameContractFolder`, `toFolderName`.
+- [x] `upload.js`, `POST /files` (staging), `GET /files/:id`, `GET /files/:id/download`.
+- [x] Service functions used by later phases: `attach`, `detach`, `moveToContractFolder`, `renameContractFolder`, `toFolderName`.
 
 **Tests:** type and size limits, path traversal names (`../`), non ASCII names, foreign staged file refused, move and rollback.
 **Exit check:** upload a file, see it in `_staging`, open and download it.
 
+How later phases use it: wrap the save in `withFileMoves((moves) => prisma.$transaction(...))`, call `syncFiles(tx, moves, { type, parentId, contractNo, fileIds, actor })` with `fileIdsSchema` for the request, and `renameContractFolder` on a contract rename.
+
 ### Phase 6: Contract assignments
-- [ ] `GET /assignments/mine`, `GET /assignments/history`, and for admins: `GET /assignments?userId=`, `GET /assignments/assignable`, `POST /assignments`, `POST /assignments/:id/release`.
-- [ ] Assign, transfer, release; only active users; history for every action (append only).
+- [x] `GET /assignments/mine`, `GET /assignments/history`, and for admins: `GET /assignments?userId=`, `GET /assignments/assignable`, `POST /assignments`, `POST /assignments/:id/release`.
+- [x] Assign, transfer, release; only active users; history for every action (append only).
 
 **Tests:** reserve a new number, transfer, release, duplicate, disabled user, non admin refused.
 **Exit check:** reserve a number for a `USER`; it appears in their `mine` list.
@@ -365,6 +386,7 @@ User shape (as the mock): `{ id, userId, name, role, active, permissions: { modu
 ### Phase 7: Sales contracts
 - [ ] `GET /contracts`, `GET /contracts/:contractNo`, `POST`, `PATCH`, `DELETE`.
 - [ ] Create: a `USER` needs a reserved number; link reservation and history; reuse a soft deleted row.
+- [ ] On create, also set `linked_contract_no` on the earlier history rows of that number (so the history follows a later rename). `completedContractNos` (`contracts.status.js`) gives `isPending`.
 - [ ] Edit: rename rules (section 6) including the folder; lock `total_qty` and `currency_id` once a PI or LC exists; container qty rule.
 - [ ] Delete: soft delete (trigger cascades); keep the assignment as a reservation.
 - [ ] Files; enrichment fields. Load them with a fixed number of queries, not one query per row.
@@ -375,6 +397,7 @@ User shape (as the mock): `{ id, userId, name, role, active, permissions: { modu
 ### Phase 8: PI and SPI
 - [ ] `GET /pis`, `GET /pis/:id`, `POST`, `PATCH`, `DELETE`.
 - [ ] One PI per contract; new PI only for `ACTIVE`; at least one SPI; SPI numbers unique across all contracts; total equals contract qty within tolerance; LC and BL/CI blocks; SPI save order (section 6); files.
+- [ ] When a PI moves to another contract, move its files to the new contract folder.
 
 **Tests:** every error the mock gives, 3 decimal totals, SPI swap, removal blocks, two saves at once.
 **Exit check:** create a PI with two SPIs, edit it, see amounts from `v_spi_details`.
@@ -407,10 +430,13 @@ User shape (as the mock): `{ id, userId, name, role, active, permissions: { modu
 
 ### Phase 12: Connect the frontend
 Do it module by module. Each step has its own check, and the owner confirms each.
+**The owner decided to connect ready modules early, without changing screen files.** Only `services/` changes (`services/http/`). Step 1 (sign-in, users, master data) is done; connect the next ones after their backend phase.
 - [ ] 12.1 `services/http/` client (token, errors, file open and download with the token); switch by `VITE_API_MODE`; keep the same function names.
-- [ ] 12.2 Login and users.
-- [ ] 12.3 Master data. `lookups.update` saves one whole object today; the Settings screens must use the per item calls. `settings.spiTolerancePct` is not used (tolerance comes from the contract): remove it.
+- [x] 12.2 Login and users.
+- [x] 12.3 Master data. `lookups.update` saves one whole object today; the Settings screens must use the per item calls. `settings.spiTolerancePct` is not used (tolerance comes from the contract): remove it.
+- [x] 12.3b Master data calls: groups use the mock names; `DELETE` hides a value (`?permanent=true` deletes); quick add returns one item. The Settings screens check only `settings.edit`; add and remove need `settings.create` and `settings.delete`.
 - [ ] 12.4 Assignments and contracts (`contractId` → `contractNo`, see `DataBaseTable.md` 12.2).
+- [ ] 12.4b Assignment calls: the dialog sends `linkedContractNo` (not `contractId`); history takes `contractNo` only; release returns 204.
 - [ ] 12.5 PI and LC.
 - [ ] 12.6 Shipments, reports, dashboard.
 - [ ] 12.7 Small gaps: packaging `requires_container_qty` checkbox, units from master data, vessel status flags instead of the name "Discharged", tolerance maximum 100, input length limits, whole number payment days.
@@ -470,3 +496,8 @@ There is no server yet. Do the first three tasks and the `README.md` on the loca
 | 2026-12-07 | 2 (API test) | 81 tests and 65 live HTTP checks pass | Fixed: zero byte and unknown request encoding gave 500; the query string was written to the log. |
 | 2026-12-07 | 3 | Done, 132 tests pass | Changing your own password keeps the current session and ends the others. `releaseAllForUser` is in `assignments.service.js`, ready for Phase 6. |
 | 2026-12-07 | 3 (API test) | 134 tests and 90 live HTTP checks pass | Fixed: a broken % code in the address gave 500. |
+| 2026-12-08 | 4 | Done, 189 tests pass | Fixed: simultaneous quick add of one name gave 409. Master data tests reset the test database when they finish. |
+| 2026-12-08 | 4 (API test) | 189 tests and 333 live HTTP checks pass | No bugs found. |
+| 2026-12-08 | 5 | Done, 236 tests pass | Added a content check (first bytes must fit the extension). Tests use a temporary upload folder. |
+| 2026-12-08 | 6 | Done, 273 tests pass | Fixed two problems in the Phase 3 user changes: a deleted user could keep a contract assigned at the same moment, and a deadlock between assigning and disabling. |
+| 2026-12-08 | 12, step 1 | Sign-in, users, master data connected | 23 service checks and a browser test pass. `services/http/` has the client (file open and download not done yet: 12.1). Switch back with `VITE_API_MODE=mock`. |

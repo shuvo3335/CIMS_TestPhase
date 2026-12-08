@@ -222,7 +222,7 @@ function BuyerEditor({ values, onChange, onRename, readOnly }) {
 }
 
 function useMasterData() {
-  const { data: lookups, isLoading } = useLookups();
+  const { data: lookups, isLoading, refetch } = useLookups();
   const saveLookups = useUpdateLookups();
   const renameLookup = useRenameLookup();
   const confirm = useConfirm();
@@ -234,9 +234,20 @@ function useMasterData() {
     if (lookups) setDraft(lookups);
   }, [lookups]);
 
+  // The user sees a short message (the reason is in the network response) and what is really saved.
+  const showFailure = async () => {
+    enqueueSnackbar('Save failed. Data not saved.', { variant: 'error' });
+    const { data } = await refetch();
+    if (data) setDraft(data);
+  };
+
   const save = async () => {
-    await saveLookups.mutateAsync(draft);
-    enqueueSnackbar('Settings saved', { variant: 'success' });
+    try {
+      await saveLookups.mutateAsync(draft);
+      enqueueSnackbar('Settings saved', { variant: 'success' });
+    } catch {
+      await showFailure();
+    }
   };
 
   // Buyers are persisted immediately so they are available in the contract form without clicking "Save Changes".
@@ -246,8 +257,8 @@ function useMasterData() {
     try {
       await saveLookups.mutateAsync(next);
       enqueueSnackbar('Buyers saved', { variant: 'success' });
-    } catch (e) {
-      enqueueSnackbar(e?.message || 'Could not save buyers', { variant: 'error' });
+    } catch {
+      await showFailure();
     }
   };
 
@@ -263,8 +274,8 @@ function useMasterData() {
       const { updated } = await renameLookup.mutateAsync({ group, from, to });
       enqueueSnackbar(`Renamed. ${updated} existing record${updated === 1 ? '' : 's'} updated`, { variant: 'success' });
       return true;
-    } catch (e) {
-      enqueueSnackbar(e?.message || 'Could not rename', { variant: 'error' });
+    } catch {
+      await showFailure();
       return false;
     }
   };
@@ -276,8 +287,8 @@ function useMasterData() {
     try {
       await saveLookups.mutateAsync(next);
       enqueueSnackbar('Sellers saved', { variant: 'success' });
-    } catch (e) {
-      enqueueSnackbar(e?.message || 'Could not save sellers', { variant: 'error' });
+    } catch {
+      await showFailure();
     }
   };
 
