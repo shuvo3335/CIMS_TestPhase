@@ -1,4 +1,4 @@
-/** Sign-in and users from the backend. Same function names as services/mock/authUsers.js. */
+/** Sign-in and users from the backend. */
 import { request } from './client';
 import { useAuthStore } from '@/store/authStore';
 

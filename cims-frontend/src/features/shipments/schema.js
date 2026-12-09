@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import { reqStr, optStr, optNum, reqDate, optDate, fileList } from '@/components/form/zodHelpers';
 import { sumBy } from '@/utils/calc';
-import { statusText } from '@/utils/constants';
 
 const spiDoc = z.object({
   spiId: z.string(),
@@ -67,9 +66,9 @@ export const shipmentSchema = z
 
 export const emptyShipmentContract = () => ({
   contractId: '',
-  loi: 'Pending',
+  loi: '',
   dischargeAgainst: '',
-  obl: 'Pending',
+  obl: '',
   // docPaymentAcceptance: 'PENDING',
   // docPaymentDate: '',
   dutyPaidQty: '',
@@ -91,7 +90,7 @@ export const shipmentDefaults = {
   loadPort: '',
   holdHatch: '',
   demurrageRate: '',
-  status: 'Not Start Yet',
+  status: '',
   eta: '',
   etc: '',
   sld: '',
@@ -130,9 +129,9 @@ export const toFormValues = (sh, pis) => ({
   documents: sh.documents || [],
   contracts: sh.contracts.map((c) => ({
     contractId: c.contractId,
-    loi: statusText(c.loi) || 'Pending',
+    loi: c.loi ?? '',
     dischargeAgainst: c.dischargeAgainst ?? '',
-    obl: statusText(c.obl) || 'Pending',
+    obl: c.obl ?? '',
     // docPaymentAcceptance: c.docPaymentAcceptance || 'PENDING',
     // docPaymentDate: c.docPaymentDate ?? '',
     dutyPaidQty: s(c.dutyPaidQty),

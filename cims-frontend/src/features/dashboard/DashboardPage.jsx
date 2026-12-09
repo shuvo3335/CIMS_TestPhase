@@ -74,7 +74,7 @@ export default function DashboardPage() {
   }, [shipments.data, lookups]);
 
   const upcoming = useMemo(
-    () => [...(shipments.data ?? [])].filter((s) => s.status !== 'Discharged').sort((a, b) => (a.eta || '').localeCompare(b.eta || '')).slice(0, 5),
+    () => [...(shipments.data ?? [])].filter((s) => !s.isCompleted).sort((a, b) => (a.eta || '').localeCompare(b.eta || '')).slice(0, 5),
     [shipments.data],
   );
 

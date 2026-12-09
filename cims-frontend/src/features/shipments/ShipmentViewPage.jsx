@@ -9,7 +9,7 @@ import { FormSkeleton, ErrorState } from '@/components/States';
 import { shipmentHooks, piHooks, useLookups } from '@/hooks/useApi';
 import { fmtDate, fmtQty, fmtMoney } from '@/utils/format';
 import { sumBy } from '@/utils/calc';
-import { dischargeAgainstLabel, DOC_ACCEPTANCE_OPTIONS, withNomination } from '@/utils/constants';
+import { dischargeAgainstLabel, DOC_ACCEPTANCE_OPTIONS } from '@/utils/constants';
 import Can from '@/components/Can';
 import { DocumentChecklistView } from './DocumentChecklist';
 
@@ -124,7 +124,7 @@ export default function ShipmentViewPage() {
         })}
 
         <SectionCard title="Document Checklist">
-          <DocumentChecklistView master={withNomination(lookups?.shipmentDocuments)} documents={s.documents} />
+          <DocumentChecklistView master={lookups?.shipmentDocuments ?? []} documents={s.documents} />
         </SectionCard>
       </Stack>
     </>

@@ -8,7 +8,6 @@ import { FileList } from '@/components/FileUploader';
 import { FormSkeleton, ErrorState } from '@/components/States';
 import { contractHooks } from '@/hooks/useApi';
 import { fmtDate, fmtQty, fmtMoney } from '@/utils/format';
-import { packagingText, isContainerPackaging } from '@/utils/constants';
 import Can from '@/components/Can';
 import ContractOwnership from '@/features/assignments/ContractOwnership';
 
@@ -66,12 +65,14 @@ export default function ContractViewPage() {
               { label: 'Origin', value: c.origin },
               { label: 'Country', value: c.country || '—' },
               { label: 'Total Qty', value: fmtQty(c.totalQty, c.unit) },
+              { label: 'PI Remaining Qty', value: fmtQty(c.piRemainingQty, c.unit), emphasize: true },
+              { label: 'LC Remaining Qty', value: fmtQty(c.lcRemainingQty, c.unit), emphasize: true },
               { label: 'Unit Price', value: fmtMoney(c.unitPrice, c.currency) },
               { label: 'Total Price', value: fmtMoney(c.totalPrice, c.currency), emphasize: true },
               { label: 'Transportation Method', value: c.transportationMethod || '—' },
-              { label: 'Packaging', value: packagingText(c.packaging) || '—' },
-              isContainerPackaging(c.packaging) && { label: 'Per Container Qty', value: fmtQty(c.perContainerQty, c.unit) },
-              isContainerPackaging(c.packaging) && c.perContainerQty > 0 && { label: 'Approx. Containers', value: Math.ceil(c.totalQty / c.perContainerQty) },
+              { label: 'Packaging', value: c.packaging || '—' },
+              c.perContainerQty > 0 && { label: 'Per Container Qty', value: fmtQty(c.perContainerQty, c.unit) },
+              c.perContainerQty > 0 && { label: 'Approx. Containers', value: Math.ceil(c.totalQty / c.perContainerQty) },
               { label: 'Shipment From', value: fmtDate(c.shipmentFrom) },
               { label: 'Shipment To', value: fmtDate(c.shipmentTo) },
               { label: 'PI / SPIs', value: c.piNo ? `${c.piNo} · ${c.spiCount} SPI(s)` : 'Not opened' },

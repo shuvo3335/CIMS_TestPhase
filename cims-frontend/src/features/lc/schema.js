@@ -41,6 +41,9 @@ export const lcSchema = z
     lcs: z.array(lcItem).min(1, 'Add at least one LC'),
   })
   .superRefine((v, ctx) => {
+    if (v.paymentDurationDays !== undefined && !Number.isInteger(v.paymentDurationDays)) {
+      ctx.addIssue({ path: ['paymentDurationDays'], code: 'custom', message: 'Enter a whole number of days' });
+    }
     if (v.lcType === 'UPAS' && !(v.paymentDurationDays > 0)) {
       ctx.addIssue({ path: ['paymentDurationDays'], code: 'custom', message: 'Payment duration is required for UPAS LC' });
     }

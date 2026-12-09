@@ -2,7 +2,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/services/api';
 
 /** Every mutation invalidates all entity lists, because records are cross-linked. */
-const ALL_KEYS = ['contracts', 'pis', 'lcs', 'shipments', 'reports', 'users', 'lookups', 'settings', 'assignments'];
+const ALL_KEYS = ['contracts', 'pis', 'lcs', 'shipments', 'reports', 'users', 'lookups', 'assignments'];
 
 function useInvalidatingMutation(fn) {
   const qc = useQueryClient();
@@ -59,8 +59,6 @@ export const useAddInsuranceCompany = () => useInvalidatingMutation((name) => ap
 export const useRenameLookup = () => useInvalidatingMutation(({ group, from, to }) => api.lookups.rename(group, from, to));
 export const useUpdateLookups = () => useInvalidatingMutation((data) => api.lookups.update(data));
 
-export const useSettings = () => useQuery({ queryKey: ['settings'], queryFn: () => api.settings.get() });
-export const useUpdateSettings = () => useInvalidatingMutation((data) => api.settings.update(data));
 
 export const assignmentHooks = {
   useForUser: (userId) => useQuery({ queryKey: ['assignments', 'user', userId], queryFn: () => api.assignments.forUser(userId), enabled: !!userId }),

@@ -10,7 +10,8 @@ export default function QtySummaryBar({ contractQty, allocated, unit, toleranceP
   const tol = Number(tolerancePct) || 0;
   const maxQty = (Number(contractQty) || 0) * (1 + tol / 100);
   const remainingMax = maxQty - (Number(allocated) || 0);
-  const color = ok ? 'success' : remaining < 0 ? 'error' : 'warning';
+  const color = !ok ? 'error' : remaining > 0 ? 'info' : 'success';
+  const title = !ok ? 'Quantity exceeded' : remaining > 0 ? 'Quantity remaining' : remaining < 0 ? 'Within tolerance' : 'Quantities match';
 
   return (
     <Box
@@ -28,7 +29,7 @@ export default function QtySummaryBar({ contractQty, allocated, unit, toleranceP
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={{ xs: 1, sm: 4 }} alignItems={{ sm: 'center' }}>
         <Stack direction="row" spacing={1} alignItems="center" sx={{ color: `${color}.main` }}>
           {ok ? <CheckCircleRoundedIcon /> : <ErrorRoundedIcon />}
-          <Typography fontWeight={700}>{ok ? 'Quantities match' : remaining > 0 ? 'Quantity not fully allocated' : 'Quantity exceeded'}</Typography>
+          <Typography fontWeight={700}>{title}</Typography>
         </Stack>
         <Metric label="Contract qty" value={fmtQty(contractQty, unit)} />
         <Metric label={label} value={fmtQty(allocated, unit)} />

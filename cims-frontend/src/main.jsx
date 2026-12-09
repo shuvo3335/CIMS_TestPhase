@@ -9,9 +9,10 @@ import 'ag-grid-community/styles/ag-theme-quartz.css';
 import './theme/agGridTheme.css';
 import './theme/print.css';
 import App from './app/App';
-import { bootstrap } from './services/api';
+import { adoptSessionFromOtherTab } from './store/authStore';
 
-bootstrap().finally(() => {
+// A new tab takes the sign-in of the other tabs before the first screen is drawn.
+adoptSessionFromOtherTab().then(() => {
   ReactDOM.createRoot(document.getElementById('root')).render(
     <React.StrictMode>
       <App />

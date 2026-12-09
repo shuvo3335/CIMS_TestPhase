@@ -111,9 +111,6 @@ export default function LoginPage() {
                 <Button type="submit" variant="contained" size="large" disabled={methods.formState.isSubmitting}>
                   {methods.formState.isSubmitting ? 'Signing in…' : 'Sign in'}
                 </Button>
-                <Alert severity="info" variant="outlined" sx={{ fontSize: 13 }}>
-                  Demo accounts: <b>admin / admin123</b> (System Admin) · <b>user / user123</b> (User)
-                </Alert>
               </Stack>
             </FormProvider>
           </CardContent>

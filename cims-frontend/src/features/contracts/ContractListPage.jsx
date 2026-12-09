@@ -6,7 +6,6 @@ import PageHeader from '@/components/PageHeader';
 import DataGrid, { numCol, dateCol, auditCols } from '@/components/DataGrid';
 import { StatusChip } from '@/components/Common';
 import { contractHooks } from '@/hooks/useApi';
-import { packagingText } from '@/utils/constants';
 import Can from '@/components/Can';
 import { useCan } from '@/store/authStore';
 
@@ -28,12 +27,14 @@ export default function ContractListPage() {
       { field: 'incoterms', headerName: 'Incoterms', maxWidth: 120 },
       { field: 'tolerance', headerName: 'Tolerance', maxWidth: 120, valueFormatter: (p) => (p.value == null || p.value === '' ? '' : `${p.value}%`) },
       numCol('totalQty', 'Total Qty'),
+      numCol('piRemainingQty', 'PI Remaining Qty', { minWidth: 180 }),
+      numCol('lcRemainingQty', 'LC Remaining Qty', { minWidth: 180 }),
       { field: 'unit', headerName: 'Unit', maxWidth: 90 },
       numCol('unitPrice', 'Unit Price'),
       numCol('totalPrice', 'Total Price', { minWidth: 140 }),
       { field: 'currency', headerName: 'Cur.', maxWidth: 90 },
       { field: 'transportationMethod', headerName: 'Transportation Method', valueFormatter: (p) => p.value || '—' },
-      { field: 'packaging', headerName: 'Packaging', valueGetter: (p) => packagingText(p.data?.packaging) },
+      { field: 'packaging', headerName: 'Packaging' },
       dateCol('shipmentFrom', 'Shipment From'),
       dateCol('shipmentTo', 'Shipment To'),
       { field: 'piNo', headerName: 'PI No', valueFormatter: (p) => p.value || 'Not opened' },

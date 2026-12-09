@@ -11,15 +11,16 @@ import PermissionGrid from './PermissionGrid';
 
 const makeSchema = (isEdit) =>
   z.object({
-    name: z.string().trim().min(2, 'Name is required'),
+    name: z.string().trim().min(2, 'Name is required').max(200, 'Name is too long'),
     userId: z
       .string()
       .trim()
       .min(3, 'At least 3 characters')
+      .max(200, 'User ID is too long')
       .regex(/^[a-zA-Z0-9._-]+$/, 'Letters, numbers, dot, dash or underscore only'),
     password: isEdit
-      ? z.string().refine((v) => !v || v.length >= 6, 'At least 6 characters')
-      : z.string().min(6, 'At least 6 characters'),
+      ? z.string().max(200, 'Password is too long').refine((v) => !v || v.length >= 6, 'At least 6 characters')
+      : z.string().min(6, 'At least 6 characters').max(200, 'Password is too long'),
     role: z.enum([ROLES.SYSTEM_ADMIN, ROLES.ADMIN, ROLES.USER]),
     active: z.boolean(),
     permissions: z.any(),

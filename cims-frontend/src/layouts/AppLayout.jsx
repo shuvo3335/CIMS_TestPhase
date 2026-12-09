@@ -162,11 +162,6 @@ function NavContent({ collapsed, onNavigate, onExpand }) {
           );
         })}
       </List>
-      {!collapsed && (
-        <Typography variant="caption" sx={{ px: 2.5, py: 2, color: alpha('#fff', 0.4) }}>
-          v0.1 · Frontend preview (mock data)
-        </Typography>
-      )}
     </Box>
   );
 }
@@ -294,9 +289,6 @@ export default function AppLayout() {
         <Box component="footer" className="cims-footer" sx={{ px: 3, py: 2, borderTop: `1px solid ${theme.palette.divider}`, display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1 }}>
           <Typography variant="caption" color="text.secondary">
             © {new Date().getFullYear()} {import.meta.env.VITE_COMPANY_NAME || 'CIMS'} · Contract & Import Management System
-          </Typography>
-          <Typography variant="caption" color="text.secondary">
-            Data is stored locally in this browser (preview mode)
           </Typography>
         </Box>
       </Box>

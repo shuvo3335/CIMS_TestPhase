@@ -24,7 +24,7 @@ import { useCreatePort } from '@/hooks/useCreatePort';
 import { useUnsavedChanges } from '@/hooks/useUnsavedChanges';
 import { fmtQty, fmtMoney, fmtDateRange } from '@/utils/format';
 import { sumBy, toNum, calcSpiAmount, maxWithTolerance } from '@/utils/calc';
-import { DISCHARGE_AGAINST_OPTIONS, DOC_ACCEPTANCE_OPTIONS, withNomination } from '@/utils/constants';
+import { DISCHARGE_AGAINST_OPTIONS, DOC_ACCEPTANCE_OPTIONS } from '@/utils/constants';
 import { FormActions } from '@/features/contracts/ContractFormPage';
 import { DocumentChecklistForm } from './DocumentChecklist';
 import NotAssigned from '@/features/assignments/NotAssigned';
@@ -62,6 +62,13 @@ export default function ShipmentFormPage() {
     // pis intentionally read once both have loaded
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [existing.data, l2, reset]);
+
+  // A new shipment starts with the default vessel status of Master Data.
+  useEffect(() => {
+    if (isEdit || !lookups?.defaultVesselStatus || methods.getValues('status')) return;
+    // setValue also works while the form is still loading.
+    methods.setValue('status', lookups.defaultVesselStatus);
+  }, [isEdit, lookups, methods]);
 
   // Opened from a contract / LC page (?contract=…): pre-select that contract and its SPI rows.
   useEffect(() => {
@@ -171,7 +178,7 @@ export default function ShipmentFormPage() {
             </Stack>
 
             <SectionCard title="Document Checklist" subtitle="Select a document, then upload its file" icon={<FactCheckOutlinedIcon />}>
-              <DocumentChecklistForm master={withNomination(lookups?.shipmentDocuments)} />
+              <DocumentChecklistForm master={lookups?.shipmentDocuments ?? []} />
             </SectionCard>
 
             <FormActions submitting={formState.isSubmitting} onCancel={() => navigate(-1)} label={isEdit ? 'Update Shipment' : 'Save Shipment'} />
@@ -183,13 +190,20 @@ export default function ShipmentFormPage() {
 }
 
 function ContractBlock({ index, contracts, pis, usedElsewhere, onRemove }) {
-  const { control, setValue } = useFormContext();
+  const { control, setValue, getValues } = useFormContext();
   const { enqueueSnackbar } = useSnackbar();
   const base = `contracts.${index}`;
   const contractId = useWatch({ control, name: `${base}.contractId` });
   const { data: lookups } = useLookups();
   const dischargeAgainst = useWatch({ control, name: `${base}.dischargeAgainst` });
   const spiDocs = useWatch({ control, name: `${base}.spiDocs` }) || [];
+
+  // Choosing LOI or OBL preselects the default status.
+  useEffect(() => {
+    const field = { LOI: 'loi', OBL: 'obl' }[dischargeAgainst];
+    if (!field || !lookups?.defaultDischargeStatus || getValues(`${base}.${field}`)) return;
+    setValue(`${base}.${field}`, lookups.defaultDischargeStatus);
+  }, [dischargeAgainst, lookups, base, getValues, setValue]);
   const contract = contracts.find((c) => c.id === contractId);
   const pi = pis.find((p) => p.contractId === contractId);
 

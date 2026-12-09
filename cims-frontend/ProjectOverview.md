@@ -1,5 +1,7 @@
 # CIMS: Project Overview (Step 1)
 
+> Written before the backend. The app now uses the backend in `../cims-backend`; the mock services named below were removed.
+
 > **Last updated:** 2026-12-07. The open questions are decided (section 6), and the text follows the working copy after commit `d35e2f1`, including changes not committed yet. See section 8.
 
 This file describes what the frontend code does and every data field it uses. It is the input for the database design (Step 2 and Step 3).

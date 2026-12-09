@@ -4,8 +4,8 @@ A single-page web application for managing the full import trade chain of a comm
 **Sales Contract → Proforma Invoice (PI / SPI) → Letter of Credit (LC) → Shipment (vessel, BL, CI, documents) → Reports**,
 with role- and module-based permissions and per-contract user assignment.
 
-This repository is the **frontend-only phase**. All data is served by a mock service layer that persists to the
-browser (localStorage + IndexedDB). A real backend can replace it without touching pages or hooks (see [Backend hand-off](#backend-hand-off)).
+All data comes from the backend in `../cims-backend` (REST API, PostgreSQL). See
+[Services and backend](#services-and-backend).
 
 ---
 
@@ -22,27 +22,21 @@ browser (localStorage + IndexedDB). A real backend can replace it without touchi
 10. [Application features](#application-features)
 11. [Business rules](#business-rules)
 12. [Master data](#master-data)
-13. [Mock data layer & backend hand-off](#mock-data-layer)
+13. [Services and backend](#services-and-backend)
 14. [Adding a new module](#adding-a-new-module)
 
 ---
 
 ## Quick start
 ```bash
+cp .env.example .env   # VITE_API_URL = address of the backend
 npm install
 npm run dev       # http://localhost:5173
 npm run build     # production build -> dist/
 npm run preview   # serve the production build
 npm run lint      # ESLint
 ```
-Demo logins:
-
-| User ID | Password   | Role                  |
-|---------|------------|-----------------------|
-| `admin` | `admin123` | System Administrator  |
-| `user`  | `user123`  | User                  |
-
-Sample data is seeded on first run. *Admin Panel → Master Data → Demo Data → Reset demo data* restores it (System Administrator only).
+Start the backend first (see `../cims-backend/README.md`). Sign in with a user of its database.
 
 ---
 
@@ -64,7 +58,6 @@ Sample data is seeded on first run. *Admin Panel → Master Data → Demo Data �
 | Client state | Zustand (with `persist` middleware) | ^5.0.1 |
 | Notifications | notistack (snackbars) | ^3.0.1 |
 | Dates | Day.js | ^1.11.13 |
-| File storage (mock) | localForage (IndexedDB) | ^1.10.0 |
 | Printing | react-to-print + print CSS | ^3.0.2 |
 | Font | Inter via `@fontsource/inter` (weights 400/500/600/700) | ^5.1.0 |
 | Linting | ESLint 9 (flat config) + react-hooks, react-refresh plugins | ^9.14.0 |
@@ -73,9 +66,9 @@ Sample data is seeded on first run. *Admin Panel → Master Data → Demo Data �
 - **Path alias:** `@` → `src/` (configured in `vite.config.js` and `jsconfig.json`), e.g. `import X from '@/components/DataGrid'`.
 - **Dev server:** port `5173`. **Build:** `chunkSizeWarningLimit: 1500`.
 - **Code splitting:** every page is loaded with `React.lazy` + `Suspense` (linear progress fallback) in `src/app/router.jsx`.
-- **Entry:** `src/main.jsx` imports fonts, AG Grid CSS, theme CSS, awaits `bootstrap()` (seed/migrations) and then renders `<App />`.
+- **Entry:** `src/main.jsx` imports fonts, AG Grid CSS, theme CSS and renders `<App />`.
 - **Page title / favicon:** `index.html` (`CIMS — Contract & Import Management`, `public/favicon.svg`).
-- **Browser APIs used:** `localStorage`, `IndexedDB`, `crypto.subtle` (SHA-256 for mock password hashes), `matchMedia` (initial dark-mode), `window.print`.
+- **Browser APIs used:** `fetch`, `sessionStorage` (sign-in), `localStorage` (theme), `matchMedia` (initial dark-mode), `window.print`.
 
 ### Typography
 - **Font family:** `"Inter", "Segoe UI", Roboto, Helvetica, Arial, sans-serif` (self-hosted through Fontsource, no CDN).
@@ -115,7 +108,7 @@ Brand constants: navy `#0B2545`, navy-light `#1B3A66`, teal `#13A89E`, teal-dark
 ## Project structure
 ```
 src/
-  main.jsx            entry: fonts, CSS, bootstrap(), render
+  main.jsx            entry: fonts, CSS, render
   app/                App (providers) and router (lazy routes, guards)
   layouts/            AppLayout (header, collapsible drawer, footer), navConfig (menu tree)
   components/         DataGrid (AG Grid wrapper), form/RHFFields + zodHelpers, FileUploader,
@@ -131,14 +124,13 @@ src/
     reports/          VesselReportPage, VesselDetailPage
     assignments/      contract assignment dialog, ownership banner, "not assigned" state
     users/            UserListPage, UserFormDialog, PermissionGrid, PermissionsDialog
-    settings/         Master-data pages (finance & banking, shipment, document types, organizations, demo data)
+    settings/         Master-data pages (finance & banking, shipment, document types, organizations)
     misc/             NotFoundPage, RouteError
   hooks/              useApi (TanStack Query hooks), useSubmit, useUnsavedChanges
   services/
     api/              single entry point used by the whole UI
-    mock/             contracts, pis, lcs, shipments, reports, lookups, assignments, authUsers, seed, core
-    storage.js        localStorage JSON wrapper (prefix `cims:`)
-    fileStore.js      IndexedDB file blobs
+    http/             calls to the backend, one file for each module
+    fileStore.js      upload, preview and download of files
   store/              authStore, uiStore (Zustand)
   theme/              theme.js (MUI), agGridTheme.css, print.css
   utils/              calc (business rules), format, constants, permissions
@@ -147,8 +139,8 @@ src/
 ---
 
 ## Architecture
-- **Layering:** `Page → hook (useApi) → services/api → mock service`. Pages never talk to storage directly.
-- **Server state:** TanStack Query hooks per entity (`contractHooks`, `piHooks`, `lcHooks`, `shipmentHooks`, `userHooks`, `assignmentHooks`, `useLookups`, `useSettings`, `useVesselReport`, `useVesselDetail`) — list / detail / create / update / delete with automatic cache invalidation.
+- **Layering:** `Page → hook (useApi) → services/api → services/http → backend`. The http services turn the answers into the shape the pages use.
+- **Server state:** TanStack Query hooks per entity (`contractHooks`, `piHooks`, `lcHooks`, `shipmentHooks`, `userHooks`, `assignmentHooks`, `useLookups`, `useVesselReport`, `useVesselDetail`) — list / detail / create / update / delete with automatic cache invalidation.
 - **Client state:** Zustand — `authStore` (session user, permissions, `useCan()`), `uiStore` (theme, drawer; persisted).
 - **Routing:** `createBrowserRouter`; `ProtectedRoute` (needs login), `GuestRoute` (login only when signed out), `RoleGuard` (role list), `PermissionGuard` (module + action). A `crud()` helper builds `list`, `:id`, `new`, `:id/edit` routes with the right action guard (`view` / `create` / `edit`). Unknown URLs render `NotFoundPage`; route errors render `RouteError`.
 - **Navigation:** a declarative tree in `layouts/navConfig.jsx`; items bind to a permission `module`/`action` or to `roles`, and are hidden automatically when the user lacks access.
@@ -180,13 +172,13 @@ Reusable building blocks (use these instead of ad-hoc markup):
   - `RHFText` — text, number, date and select (pass `options`). Number inputs disable mouse-wheel changes, accept decimals, minimum 0. Date inputs always shrink the label. Supports start/end adornments and helper text.
   - `RHFAutocomplete` — searchable select storing only the value; optional `onCreate` shows an *Add "…"* entry to create a master-data value inline (used for sellers, ports).
 - **Zod helpers (`zodHelpers.js`):** `reqStr`, `optStr`, `reqNum` (positive, number-coerced), `optNum` (non-negative), `reqDate`, `optDate`, `fileList` (array of file metadata). Empty inputs become `undefined` so “required” errors fire correctly.
-- **Cross-field rules (`superRefine`):** e.g. shipment *To* ≥ *From*, LC expiry after issue date, container qty required for container packaging, duplicate SPI numbers, same SPI used twice in an LC, BL qty ≥ duty-paid / discharge-permission qty.
+- **Cross-field rules (`superRefine`):** e.g. shipment *To* ≥ *From*, LC expiry after issue date, per container qty required for packaging that needs it (set in Master Data), duplicate SPI numbers, same SPI used twice in an LC, BL qty ≥ duty-paid / discharge-permission qty.
 - **Normalisation:** commodity and vessel names are upper-cased on submit; IMO number must be exactly 7 digits.
 - **Behaviour:** inline error messages under each field, required asterisks in red, unsaved-changes prompt, error mapping from the API, double-submit protection.
 - **Date format:** stored as ISO `YYYY-MM-DD`, displayed as `DD-MMM-YYYY` (`utils/format.js`). Quantities and money are formatted through `fmtQty` / `fmtMoney`.
 
 ### Form field reference
-**Sales Contract** — Contract No, Contract Date, Buyer (master), Seller (master, add inline), Incoterms, Tolerance %, Commodity, Origin, Country (master, optional), Transportation Method (master, optional), Total Qty, Unit (MT/KG/LTR/PCS), Unit Price, Currency, Packaging (master), Per-container Qty (when the packaging name contains "container"), Shipment From/To, Status (Active/Closed), Remarks, Documents. *Total price = qty × unit price (auto).*
+**Sales Contract** — Contract No, Contract Date, Buyer (master), Seller (master, add inline), Incoterms, Tolerance %, Commodity, Origin, Country (master, optional), Transportation Method (master, optional), Total Qty, Unit (master), Unit Price, Currency, Packaging (master), Per-container Qty (when the packaging needs it), Shipment From/To, Status (Active/Closed), Remarks, Documents. *Total price = qty × unit price (auto).*
 
 **PI / SPI** — Sales Contract, PI No, PI Date, PI Validity, PI Unit Price, Port of Loading, Port of Discharge, PI documents; repeating SPI rows (SPI No, Qty; amount auto-calculated). Live total-vs-contract bar with tolerance.
 
@@ -212,17 +204,17 @@ Reusable building blocks (use these instead of ad-hoc markup):
 
 ## File handling
 - Accepted types: `.pdf .jpg .jpeg .png .doc .docx .xls .xlsx`; maximum **20 MB** per file (`DOC_ACCEPT`, `MAX_FILE_MB`).
-- Metadata (`id, name, size, type, uploadedAt`) lives in the record; the blob lives in **IndexedDB** via `services/fileStore.js` (`saveFile`, `getFile`, `deleteFile`, `openFile`, `downloadFile`).
+- Files are saved on the server as soon as they are picked; the record keeps the metadata (`id, name, size, type, uploadedAt`). `services/fileStore.js`: `saveFile`, `openFile`, `downloadFile`.
 - Components: `FileUploader` (drag/click upload with progress), `FileList` (preview / download / remove), and shipment `DocumentChecklist` (one row per document type, attach button, file chips, uploaded-count summary).
 
 ---
 
 ## Authentication, roles & permissions
 - **Roles:** `SYSTEM_ADMIN`, `ADMIN`, `USER`.
-- **Login:** User ID + password (mock SHA-256 hashing), disabled accounts rejected, session in `authStore` and refreshed from `auth.me` on load.
+- **Login:** User ID + password, checked by the server; the session token is kept in `authStore` (`sessionStorage`).
 - **Permission registry (`utils/permissions.js`)** — single source of truth. Modules: Sales Contract, PI, LC, Shipment, Reports (view only), Master Data. Actions: **view, create, edit, delete**. Create/Edit/Delete imply View. Stored as `permissions: { [module]: { view, create, edit, delete } }`.
 - System Administrator always has full access; others need explicit grants. The Dashboard is open to every signed-in user.
-- Enforced in **menus** (hidden items), **routes** (`PermissionGuard`/`RoleGuard`), **buttons** (`Can`, `useCan`) and the **service layer** (`assertCan`).
+- Enforced in **menus** (hidden items), **routes** (`PermissionGuard`/`RoleGuard`), **buttons** (`Can`, `useCan`) and, for real, on the **server**.
 - **Contract assignment:** see [Business rules](#business-rules).
 
 ---
@@ -255,7 +247,7 @@ KPI cards (contracts, LCs, shipments, pending LC quantity), list of **LC expirin
 - Vessel particulars (name, type, IMO, flag, registry, hold/hatch, demurrage rate, status) and voyage dates (ETA, ETC, sailing date).
 - One vessel carries many contracts; per contract: Discharge Against **LOI / OBL** with status, duty-paid qty, discharge-permission qty, import permit qty and remarks.
 - Per-SPI **Bill of Lading** and **Commercial Invoice** capture, also while the SPI's LC is pending (the row shows an "LC pending" tag); BL qty validated against SPI qty + tolerance; CI amount = BL qty × PI unit price.
-- **Document checklist** driven by master data (Vessel Nomination always first) with file uploads and an uploaded/total counter.
+- **Document checklist** driven by master data (the pinned document first) with file uploads and an uploaded/total counter.
 - List, view, edit, delete with duplicate-contract protection.
 
 ### Reports
@@ -269,8 +261,7 @@ KPI cards (contracts, LCs, shipments, pending LC quantity), list of **LC expirin
   - *Shipment* — ports, countries, packaging types, transportation methods, vessel types, vessel statuses, incoterms, LOI/OBL statuses.
   - *Document Types* — shipment checklist documents (ordered).
   - *Organizations* — buyers (name, IRC, TIN, BIN) and sellers.
-  - *Demo Data* — reset to sample data (System Administrator only).
-  - Lookups can be added, renamed and removed. Rename propagates to existing records. Removing a value that is in use is not blocked yet.
+  - Lookups can be added, renamed and removed. A rename shows everywhere; a value that a contract uses cannot be removed.
 
 ### General
 Light/dark theme, collapsible navigation, responsive layout, unsaved-changes warning, confirm dialogs for destructive actions, toast notifications, printable reports, 404 and route-error pages.
@@ -278,35 +269,28 @@ Light/dark theme, collapsible navigation, responsive layout, unsaved-changes war
 ---
 
 ## Business rules
-Enforced in `utils/calc.js`, the Zod schemas, and the mock services (the backend must repeat them):
+The server enforces these rules (`../cims-frontend/BackendPlan.md` section 6); the forms check many of them first:
 - Vessel 1 ─< n Contracts; each contract ships on one vessel.
-- Contract 1 ─ 1 PI ─< n SPIs; Σ SPI qty must equal contract qty (± tolerance %). SPI No is unique across all PIs.
+- Contract 1 ─ 1 PI ─< n SPIs; Σ SPI qty is not above contract qty + tolerance % (less is allowed). SPI No is unique across all PIs.
 - Each SPI has at most 1 LC (with amendments; files optional), 1 BL and 1 CI. BL/CI do not need an LC.
 - Each LC has one insurance cover note and uses the contract currency.
-- Total contract qty cannot change once a PI exists.
 - LC done qty / amount ≤ SPI qty / amount **+ contract tolerance %**; BL qty ≤ SPI qty + tolerance %.
 - Duty-paid qty and discharge-permission qty cannot exceed total BL qty.
 - LC pending qty = contract qty − Σ LC done qty (never negative).
 - Total price = qty × unit price; SPI amount = SPI qty × SPI unit price.
 - LC status from the current expiry date (latest amended one, else original): Active / Expiring (≤ 15 days) / Expired.
-- **Contract assignment:** each contract has one assigned user (transferable). Only that user, an Admin or the System Administrator can create/edit/delete the contract and its PI, LC and shipment; everyone else is view-only (guard `assertCanModifyContract` in `services/mock/core.js`, `canModify` flag on API rows). History is kept in `contractAssignmentHistory`.
+- **Contract assignment:** each contract has one assigned user (transferable). Only that user, an Admin or the System Administrator can create/edit/delete the contract and its PI, LC and shipment; everyone else is view-only (`canModify` on the rows). History is kept.
 - **Contract no:** unique (case ignored). On rename, a no reserved for someone else is rejected, and a `USER` can only change to a no reserved for them.
 - **Contract delete cascades:** PI, SPIs, LCs, BL/CI and the contract's part of a shipment (the shipment goes only if no contract is left). The contract no stays reserved for the assigned user.
 - **Delete guards:** PI with LCs; SPI with LC.
 
 ---
 
-## Mock data layer
-All data goes through `src/services/api/index.js`.
-- Records persist to **localStorage** (`cims:` prefix) via `services/storage.js`; files in **IndexedDB**.
-- `services/mock/core.js` — repositories, artificial latency (`delay`), `ApiError`, permission/assignment assertions.
-- `services/mock/seed.js` — versioned seed data and migrations (`bootstrap()`).
-- Passwords are hashed with SHA-256 for the mock only; real hashing belongs on the backend.
-
-### Backend hand-off
-The database design is in [`ProjectOverview.md`](ProjectOverview.md), [`DataBaseTable.md`](DataBaseTable.md) and [`schema.sql`](schema.sql). Section 12 of `DataBaseTable.md` lists the server rules and the frontend changes needed with the backend (for example, master data sent as IDs).
-
-Add `src/services/http/*` exposing the same function signatures and export it from `services/api/index.js` when `VITE_API_MODE=http`. Pages and hooks need only the changes listed in section 12. The backend must additionally implement authentication/authorization, the business rules above, file storage, and return `canModify` on rows. Permission payload shape: `{ [moduleKey]: { view, create, edit, delete } }`.
+## Services and backend
+All data goes through `src/services/api/index.js`, which uses `src/services/http/*`.
+- `client.js` — sends the token, turns errors into `ApiError` (message and form field).
+- The forms work with master data **names** and text ids; the http services translate them to the ids of the server.
+- The database design is in [`DataBaseTable.md`](DataBaseTable.md) and [`schema.sql`](schema.sql), the build plan in [`BackendPlan.md`](BackendPlan.md).
 
 ---
 
@@ -315,4 +299,4 @@ Add `src/services/http/*` exposing the same function signatures and export it fr
 2. Add a menu item in `layouts/navConfig.jsx` using the module key.
 3. Add routes in `app/router.jsx` (use `crud(...)` for list / view / form).
 4. Create `features/<name>/` with pages and a Zod `schema.js`; add hooks in `hooks/useApi.js`.
-5. Add the service in `services/mock/` and expose it from `services/api/index.js`.
+5. Add the service in `services/http/` and expose it from `services/api/index.js`.

@@ -91,9 +91,9 @@ export default function PIFormPage() {
     const chk = checkSpiTotal(values.spis, contract?.totalQty, tolerance);
     if (!chk.ok) {
       await confirm({
-        title: 'SPI quantity mismatch',
+        title: 'SPI quantity exceeded',
         message:
-          `The total of all SPI quantities must equal the sales contract quantity${tolerance ? ` (±${tolerance}% tolerance)` : ''}.\n\n` +
+          `The total of all SPI quantities cannot be more than the sales contract quantity${tolerance ? ` plus ${tolerance}% tolerance` : ''}.\n\n` +
           `Contract qty: ${fmtQty(chk.contractQty, contract?.unit)}\n` +
           `SPI total: ${fmtQty(chk.total, contract?.unit)}\n` +
           `Difference: ${fmtQty(chk.diff, contract?.unit)}\n\nPlease adjust the SPI quantities before saving.`,
@@ -119,7 +119,7 @@ export default function PIFormPage() {
     <>
       <PageHeader
         title={isEdit ? `Edit PI ${existing.data?.piNo ?? ''}` : 'New Proforma Invoice (PI / SPI)'}
-        subtitle="Open one PI per sales contract and split it into SPIs. The SPI total must match the contract quantity."
+        subtitle="Open one PI per sales contract and split it into SPIs. The SPI total cannot exceed the contract quantity."
         breadcrumbs={[{ label: 'Proforma Invoice', to: '/pi' }, { label: isEdit ? 'Edit' : 'New' }]}
       />
       {loading ? (

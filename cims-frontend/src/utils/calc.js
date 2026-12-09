@@ -16,14 +16,17 @@ export const calcTotalPrice = (qty, unitPrice) => round2(toNum(qty) * toNum(unit
 /** spiAmount = spiQty × unitPrice */
 export const calcSpiAmount = (qty, unitPrice) => round2(toNum(qty) * toNum(unitPrice));
 
-/** Upper limit of a value allowed within ± tolerance %, e.g. 200 with 10% → 220. */
-export const maxWithTolerance = (base, tolerancePct) => round2(toNum(base) * (1 + toNum(tolerancePct) / 100));
+/** Upper limit within ± tolerance %, e.g. 200 with 10% → 220. A qty has 3 decimals; pass 2 for money. */
+export const maxWithTolerance = (base, tolerancePct, decimals = 3) => {
+  const unit = 10 ** decimals;
+  return Math.round((toNum(base) * (1 + toNum(tolerancePct) / 100) + Number.EPSILON) * unit) / unit;
+};
 
 export const sumBy = (arr, key) =>
   round2((arr || []).reduce((acc, item) => acc + toNum(typeof key === 'function' ? key(item) : item?.[key]), 0));
 
 /**
- * Σ SPI qty must equal contract qty within ± tolerance %.
+ * Σ SPI qty may be less than the contract qty (the rest remains), but not above it plus tolerance %.
  * @returns {{ total:number, contractQty:number, diff:number, allowed:number, ok:boolean }}
  */
 export function checkSpiTotal(spis, contractQty, tolerancePct = 0) {
@@ -31,7 +34,7 @@ export function checkSpiTotal(spis, contractQty, tolerancePct = 0) {
   const cq = toNum(contractQty);
   const diff = round2(total - cq);
   const allowed = round2((cq * toNum(tolerancePct)) / 100);
-  return { total, contractQty: cq, diff, allowed, ok: Math.abs(diff) <= allowed + 1e-9 };
+  return { total, contractQty: cq, diff, allowed, ok: diff <= allowed + 1e-9 };
 }
 
 /** LC pending = contract qty − Σ LC done qty (never negative) */

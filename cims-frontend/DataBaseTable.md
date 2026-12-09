@@ -767,11 +767,12 @@ The database does **not** check these (Q19). Do each save in one transaction.
 | Users | The login ID of a soft deleted user cannot be used again; save user references with the stored letter case. At least one active `SYSTEM_ADMIN`; no deleting your own account; disabling or deleting a user releases assignments (`AUTO_UNASSIGN`). |
 | Permissions | Check module permission **and** contract assignment on every change; create/edit/delete include view; `SYSTEM_ADMIN` always allowed. |
 | Assignment | Only active users; a `USER` creates a contract only with a reserved number; link the reservation and its history on create; on contract delete keep the assignment as a reservation (`linked_contract_no` NULL); write history for every action. |
-| Contract | A number of a soft deleted contract can be used again (also for reservations): creating it again reuses the soft deleted row (see 1.5). Deleting a contract also deletes its PI, SPIs, LCs, shipment rows and BL/CI, and a shipment left with no contract (trigger `trg_sales_contracts_soft_delete`); it needs only `sales_contract` delete permission and the contract assignment. Warn the user before deleting; lock `total_qty` and `currency_id` after a PI / LC exists. |
-| PI | New PI only for an `ACTIVE` contract; at least one SPI; SPI total = contract qty ± tolerance; no PI delete or contract change while LCs exist; no SPI removal while it has an LC. |
+| Contract | A number of a soft deleted contract can be used again (also for reservations): creating it again reuses the soft deleted row (see 1.5). Deleting a contract also deletes its PI, SPIs, LCs, shipment rows and BL/CI, and a shipment left with no contract (trigger `trg_sales_contracts_soft_delete`); it needs only `sales_contract` delete permission and the contract assignment. The uploaded files of the contract are erased from the disk. Warn the user before deleting. `total_qty` and `currency_id` stay editable. |
+| PI | New PI only for an `ACTIVE` contract; at least one SPI; SPI total ≤ contract qty + tolerance (less is allowed); a PI never changes its contract; no PI delete while LCs exist; no SPI removal while it has an LC. |
 | LC | `done_qty` and `amount` within SPI qty / amount + tolerance; `amount` = qty × PI unit price. |
 | Amendment | At least one reason. The file is optional. |
 | Shipment | At least one contract; BL/CI `spi_id` must belong to that contract's PI; BL/CI allowed for any SPI, with or without an LC; `bl_qty` ≤ SPI qty + tolerance for every SPI; duty paid and discharge permission qty ≤ total BL qty; reset LOI/OBL status to default when not chosen; save a checklist item only with a file. |
+| Master data | A value used by a live contract, or its PI, LC or shipment, cannot be removed or deleted. |
 | Soft delete | Soft deleted rows must not be shown or used. Foreign keys do not know about `deleted_at`. |
 
 ### 12.1 Frontend changes needed later
@@ -965,7 +966,7 @@ Not started. The mock frontend still saves names and uses `contractId`.
 | Dashboard: expiring LCs | `v_lc_summary` where `expiry_status = 'EXPIRING'` |
 | SPIs without LC | `v_spi_details` where `lc_id IS NULL` |
 | Contracts without PI | `sales_contracts` with no live PI |
-| Contract pending | PI exists, every SPI has an LC, a shipment exists, every SPI has BL no/qty and CI no/amount |
+| Contract pending | PI exists, every SPI has an LC, a shipment exists, every SPI has BL no/qty and CI no/amount; and no qty remains (SPI total and LC done qty not below the contract qty) |
 
 Lists also search by buyer, seller, bank and port names. These master tables are small, so they need no extra search index. `created_by` and `updated_by` have no index (except `sales_contracts.created_by`), because users are never permanently deleted and no screen filters by them.
 

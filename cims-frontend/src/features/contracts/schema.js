@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import { reqStr, optStr, reqNum, optNum, reqDate, fileList } from '@/components/form/zodHelpers';
-import { packagingText, isContainerPackaging } from '@/utils/constants';
 
-export const contractSchema = z
+/** @param containerPackaging names of the packaging types that need a per container qty */
+export const makeContractSchema = (containerPackaging = []) => z
   .object({
     contractNo: reqStr('Contract No', 60),
     date: reqDate('Contract date'),
@@ -27,8 +27,11 @@ export const contractSchema = z
     files: fileList,
   })
   .superRefine((v, ctx) => {
-    if (isContainerPackaging(v.packaging) && !(v.perContainerQty > 0)) {
-      ctx.addIssue({ path: ['perContainerQty'], code: 'custom', message: 'Per container qty is required for container shipments' });
+    if (v.tolerance > 100) {
+      ctx.addIssue({ path: ['tolerance'], code: 'custom', message: 'Tolerance cannot be above 100' });
+    }
+    if (containerPackaging.includes(v.packaging) && !(v.perContainerQty > 0)) {
+      ctx.addIssue({ path: ['perContainerQty'], code: 'custom', message: 'Per container qty is required for this packaging' });
     }
     if (v.shipmentFrom && v.shipmentTo && v.shipmentTo < v.shipmentFrom) {
       ctx.addIssue({ path: ['shipmentTo'], code: 'custom', message: 'Shipment To must be on or after Shipment From' });
@@ -62,5 +65,4 @@ export const contractDefaults = {
 /** Map an API record onto form values (numbers → strings for inputs, nulls → ''). */
 export const toFormValues = (c) => ({
   ...Object.fromEntries(Object.keys(contractDefaults).map((k) => [k, c[k] === null || c[k] === undefined ? contractDefaults[k] : k === 'files' ? c[k] : typeof c[k] === 'number' ? String(c[k]) : c[k]])),
-  packaging: packagingText(c.packaging),
 });

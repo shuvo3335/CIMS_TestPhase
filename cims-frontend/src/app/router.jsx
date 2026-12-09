@@ -99,7 +99,6 @@ export const router = createBrowserRouter([
               { path: 'master-data/shipment', element: page(() => import('@/features/settings/SettingsPage').then((m) => ({ default: m.ShipmentMasterPage }))) },
               { path: 'master-data/document-types', element: page(() => import('@/features/settings/SettingsPage').then((m) => ({ default: m.DocumentTypesPage }))) },
               { path: 'master-data/organizations', element: page(() => import('@/features/settings/SettingsPage').then((m) => ({ default: m.OrganizationsPage }))) },
-              { path: 'master-data/demo-data', element: page(() => import('@/features/settings/SettingsPage').then((m) => ({ default: m.DemoDataPage }))) },
             ],
           },
         ],

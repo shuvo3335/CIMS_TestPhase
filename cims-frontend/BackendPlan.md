@@ -5,7 +5,7 @@ The database is designed (`schema.sql`, 40 tables, 3 views, database `CIMS_DB`, 
 **Related files (read before coding):**
 - [`DataBaseTable.md`](DataBaseTable.md): database design. Section 12 has the business rules, section 13 maps form fields to columns.
 - [`schema.sql`](schema.sql): the source of truth for tables, triggers and views.
-- `src/services/mock/*`: the behaviour the real API must copy.
+- The mock services that the API copied were removed in step 12.8 (they are in git history).
 - [`backendInstructions.md`](backendInstructions.md): the owner's notes (folder structure, `.env`).
 
 ---
@@ -15,7 +15,7 @@ The database is designed (`schema.sql`, 40 tables, 3 views, database `CIMS_DB`, 
 Build **one phase at a time**. A request such as "do Phase 2" means Phase 2 only.
 
 **For every phase:**
-1. Read this file, the related section of `DataBaseTable.md` and the matching mock service.
+1. Read this file and the related section of `DataBaseTable.md`.
 2. Build the tasks of that phase only.
 3. Write the tests of that phase (not later).
 4. Run `npm run lint` and `npm test`. All tests, old and new, must pass.
@@ -39,20 +39,40 @@ Build **one phase at a time**. A request such as "do Phase 2" means Phase 2 only
 
 ## 0.1 Owner preferences and current state (read in a new session)
 
-**Where we are (2026-12-08):** Phases 0 to 6 are done. Frontend step 1 (sign-in, users, master data) is connected. **Next: Phase 7.**
+**Where we are (2026-12-09):** Phases 0 to 11 are done. Frontend connected: sign-in, users, master data, contracts, assignments, files, PI, LC, shipments, reports (every module). Steps 12.7 and 12.8 are done: no mock data is left. **Phase 13, local part (rule tests, cleanup job, backup and restore, README, daily backup task) is done. Left: only the server tasks of Phase 13 (HTTPS, auto start, production database role, proxy `%2F` check, daily backup task on the server). Do them only when the owner gives the server details. Until then there is nothing to build: ask the owner what to do next.**
 
 **How the owner wants to work:**
 - Reply in Banglish or English (no Bangla script).
 - Do not change the frontend design. Connect modules through `src/services/http/`; ask before touching any screen file.
-- Connect ready modules early. Next frontend step, after Phase 7: contracts, assignments and file upload together (with 12.1 file open and download).
-- Master Data save errors show only "Save failed. Data not saved."; the real reason stays in the network response. The Users form keeps its field messages.
+- Connect ready modules early.
+- Master Data save errors show only "Save failed. Data not saved."; the real reason stays in the network response. Exception: a value that a contract uses shows a warning that names it and the contract. The Users form keeps its field messages.
 - After a phase, the owner often asks for a live HTTP test of all its APIs. Test on `CIMS_DB_TEST`, never with the owner's real accounts. For browser tests: backend with `CIMS_TEST_DB=1` on port 5077 and a second frontend on port 5174 (port 5060 is blocked by `fetch`).
 - The owner commits to git. Do not commit.
 
-**Open at this moment:**
-- Git: the root `.gitignore` ignores the whole `cims-backend/` folder, so no backend file is in git. The `.env` lines in `cims-backend/.gitignore` are commented out: restore them before the folder is un-ignored.
-- Phase 7 uses the two defaults of section 9 (rename to a deleted number is blocked; read access map). The owner was told and has not objected.
-- Phase 7 or its frontend step must handle contract numbers with `/` in screen links.
+**Backup, cleanup and restore (all done, local machine):**
+- **Daily backup:** Windows Task Scheduler task **"CIMS Daily Backup"**, every day 10:00 (office time). It runs `node scripts\backup.js` in `D:\CIMS_TestPhase\cims-backend` and appends to `D:\CIMS_Backup\backup.log`. It needs only PostgreSQL and the disk, not the backend or frontend. It runs as the owner's Windows user (who must be logged on), and a missed run starts as soon as the computer is on. Change or remove it in Task Scheduler (or `Unregister-ScheduledTask`).
+- **Backups:** one folder a day, `D:\CIMS_Backup\cims_<date>_<time>` (`database.dump`, `uploads`, `manifest.json`). The code never deletes them, so they pile up. Offered, not answered: delete backups older than 30 days.
+- **Cleanup:** runs inside the backend (at start, then daily) and by hand with `npm run cleanup [-- --dry-run]`. Rules in section 7. It is not part of the Task Scheduler task (a stopped backend does not clean up).
+- **Restore:** `npm run restore -- <backup folder> [--db NAME] [--uploads DIR]`; only into an empty database and an empty upload folder. Tested on the real `CIMS_DB` into a scratch database.
+- Backups hold every password in plain text (decision Q1): keep `D:\CIMS_Backup` private. `.env` has `BACKUP_DIR=D:/CIMS_Backup` and an empty `PG_BIN` (PostgreSQL 18 is found by itself).
+- `npm test` (519 tests) wipes `CIMS_DB_TEST` only; the backup test uses a temporary folder.
+
+**Browser test, how to:**
+- Backend: a small script in the scratchpad that sets `CIMS_TEST_DB=1`, `PORT=5077`, `CORS_ORIGIN=http://localhost:5174`, calls `resetTestDatabase()`, creates users and data with `tests/helpers/`, then imports `src/server.js`.
+- Frontend: `VITE_API_URL=http://localhost:5077/api/v1 node node_modules/vite/bin/vite.js --port 5174 --strictPort` (run with `node`, not `npx`: an `npx` child keeps the port after the task is stopped).
+- Stop both and run `npm run db:reset-test` afterwards. The owner's own servers use ports 5000 and 5173: leave them.
+
+**State of the repositories:** Phases 7 to 11, the frontend steps and the owner corrections are in the working tree. The owner commits.
+- Root repository `D:\CIMS_TestPhase`: frontend and documents.
+- `cims-backend/`: its own **private** repository. `.env` is committed in it; the owner knows and accepts this. Do not raise it again.
+
+**Offered to the owner, not answered (do not do without a yes):**
+- Screens show quantities with 2 decimals; the database keeps 3 (`150.125` shows as `150.13`).
+- Master Data has no card for units (the contract form reads them from the database).
+- The Master Data screens check only `settings.edit`; adding and removing need `settings.create` and `settings.delete`.
+- A contract with qty left inside its tolerance stays pending; it could count as complete instead (current rule: pending).
+
+---
 
 ---
 
@@ -276,6 +296,16 @@ All rules in `DataBaseTable.md` section 12 apply. The points below add what was 
 - The user list is for `SYSTEM_ADMIN` (with passwords) and `ADMIN` (without passwords, needed to assign contracts). Create, edit and delete are `SYSTEM_ADMIN` only.
 - Disabling, deleting or changing the password of a user ends that user's sessions.
 
+### Owner decisions of 2026-12-08 (they replace older rules)
+- Total qty and currency of a contract stay editable, also after a PI or LC. A PI or LC total that then differs from the contract is normal: show the remaining qty, no mismatch warning. SPI total may be less than the contract qty, never above it plus tolerance. Contracts return `piRemainingQty` and `lcRemainingQty`, shown on the contract list and view. A contract with PI or LC qty remaining stays pending (`contracts.status.js`), even within tolerance.
+- Deleting a contract also erases its uploaded files from the disk (contract, PI, LC, amendments, and shipments deleted with it). A shipment that carries other contracts keeps its files. The rows stay soft deleted.
+- A master value used by a live contract (or its PI, LC or shipment) cannot be removed or deleted by anyone: 409, "USD is being used by sales contract ..." (`master.usage.js`). Later saves must take new master values with `lockActiveValue`.
+- An LC is never bigger than its SPI: every LC save checks qty and amount against SPI plus tolerance, as the LC form does (this replaces the earlier answer that allowed it). An LC left above a lowered SPI or price must be corrected before anything else is saved.
+- An amendment's new expiry date must be after the LC issue date: 422. The amendment value has no upper limit.
+- Removing a contract from a vessel also removes its BL/CI data, without a block (confirmed; keep as it is).
+- An SPI qty can still be lowered below its LC qty from the PI (asked again, no block). The LC must then be corrected before it can be saved.
+- An LC cannot be moved to another contract: 409. It can change to a free SPI of the same contract (this replaces the move rule of section 6 for LC).
+
 ### Contract number changes
 - A number reserved for someone else cannot be used. A `USER` can rename only to a number reserved for them.
 - Renaming to a number reserved for the same owner: release that reservation **before** the rename, or the unique index fails.
@@ -306,9 +336,9 @@ Rules:
 - Every final path must stay inside `UPLOAD_DIR`. No static folder: files are served only by the API, to users who may read the parent record.
 - **Shipment checklist files** (saved per shipment): with one contract, that contract's folder; with several, the folder of the shipment's first contract (the first one added). Files do not move if the shipment's contracts change later.
 - **Contract rename:** rename the folder and change the `storage_path` of **every** file under the old folder. Move the folder back if the transaction fails.
-- **Contract delete:** keep folder and files.
+- **Contract delete:** erase the files of the contract after the save (section 6); the folder goes when it is empty.
 - **Removing a file** from a record removes the link and soft deletes the `files` row.
-- **Cleanup job** (Phase 13): works from the `files` table, file by file. It removes staged files older than 24 hours and files soft deleted long ago. It never deletes a whole contract folder.
+- **Cleanup job** (Phase 13, done): works from the `files` table, file by file. It erases staged files older than 24 hours, files removed from a record more than 60 days ago, and the files of a PI, LC or vessel deleted more than 60 days ago (their rows are soft deleted; rows are never removed). It also deletes expired sessions. It never removes a folder.
 
 ---
 
@@ -384,74 +414,95 @@ How later phases use it: wrap the save in `withFileMoves((moves) => prisma.$tran
 **Exit check:** reserve a number for a `USER`; it appears in their `mine` list.
 
 ### Phase 7: Sales contracts
-- [ ] `GET /contracts`, `GET /contracts/:contractNo`, `POST`, `PATCH`, `DELETE`.
-- [ ] Create: a `USER` needs a reserved number; link reservation and history; reuse a soft deleted row.
-- [ ] On create, also set `linked_contract_no` on the earlier history rows of that number (so the history follows a later rename). `completedContractNos` (`contracts.status.js`) gives `isPending`.
-- [ ] Edit: rename rules (section 6) including the folder; lock `total_qty` and `currency_id` once a PI or LC exists; container qty rule.
-- [ ] Delete: soft delete (trigger cascades); keep the assignment as a reservation.
-- [ ] Files; enrichment fields. Load them with a fixed number of queries, not one query per row.
+- [x] `GET /contracts`, `GET /contracts/:contractNo`, `POST`, `PATCH`, `DELETE`.
+- [x] Create: a `USER` needs a reserved number; link reservation and history; reuse a soft deleted row.
+- [x] On create, also set `linked_contract_no` on the earlier history rows of that number (so the history follows a later rename). `completedContractNos` (`contracts.status.js`) gives `isPending`.
+- [x] Edit: rename rules (section 6) including the folder; container qty rule. (`total_qty` and `currency_id` stay editable: owner decision.)
+- [x] Delete: soft delete (trigger cascades); keep the assignment as a reservation.
+- [x] Files; enrichment fields. Load them with a fixed number of queries, not one query per row.
 
 **Tests:** create, duplicate, rename (with PI/LC test data), delete cascade, create again, access by role, folder collision.
 **Exit check:** create with a file, rename, see the folder and `storage_path` change, delete, create again.
 
+Requests send `buyerId`, `sellerId`, `incotermId`, `countryId`, `transportationMethodId`, `unitId`, `currencyId`, `packagingTypeId`, `tolerance`, `date` and `files`; responses add the names (`buyer`, `seller`, `incoterms`, `country`, `transportationMethod`, `unit`, `currency`, `packaging`). `PATCH` changes only the fields that are sent.
+
+How later phases use it (`utils/contractAccess.js`): inside the transaction, `lockContract(tx, contractNo)`, then `assertCanModifyContract(tx, user, contractNo)`.
+
 ### Phase 8: PI and SPI
-- [ ] `GET /pis`, `GET /pis/:id`, `POST`, `PATCH`, `DELETE`.
-- [ ] One PI per contract; new PI only for `ACTIVE`; at least one SPI; SPI numbers unique across all contracts; total equals contract qty within tolerance; LC and BL/CI blocks; SPI save order (section 6); files.
-- [ ] When a PI moves to another contract, move its files to the new contract folder.
+- [x] `GET /pis`, `GET /pis/:id`, `POST`, `PATCH`, `DELETE`.
+- [x] One PI per contract; new PI only for `ACTIVE`; at least one SPI; SPI numbers unique across all contracts; SPI total not above contract qty plus tolerance (less is allowed, the rest shows as remaining: owner decision); LC and BL/CI blocks; SPI save order (section 6); files.
+- [x] A PI and its SPIs cannot be moved or added to another contract: 409 (owner decision; it replaces the old "move the files with the PI" task and the move rule of section 6 for PI).
 
 **Tests:** every error the mock gives, 3 decimal totals, SPI swap, removal blocks, two saves at once.
 **Exit check:** create a PI with two SPIs, edit it, see amounts from `v_spi_details`.
 
+Requests send `contractNo`, `piNo`, `spiDate`, `spiValidity`, `unitPrice`, `polId`, `podId`, `files` and `spis: [{ id?, spiNo, qty }]`; responses add `pol`, `pod` and the contract data. A new PI needs an `ACTIVE` contract. The SPI total is checked when `spis` is sent. An SPI qty may be lowered below the qty of its LC (owner decision). Deleting a PI keeps its files until the contract is deleted.
+
+For Phase 9 and 10: lock the contract (`lockContract`) before saving an LC or BL/CI, so that its SPI cannot be removed at the same moment.
+
 ### Phase 9: LC and amendments
-- [ ] `GET /lcs`, `GET /lcs/:id`, `POST /lcs` (`{ header, items }`, several LCs in one transaction), `PATCH /lcs/:id`, `DELETE`.
-- [ ] One LC per SPI; qty and amount within SPI plus tolerance; `UPAS` needs payment days; expiry after issue; currency from the contract.
-- [ ] Amendments: match by `id`; add, update, remove; renumber `seq_no` after `SET CONSTRAINTS uq_lc_amendments_lc_seq DEFERRED`; at least one reason; file optional.
-- [ ] Current value, expiry and status from the views.
+- [x] `GET /lcs`, `GET /lcs/:id`, `POST /lcs` (`{ header, items }`, several LCs in one transaction), `PATCH /lcs/:id`, `DELETE`.
+- [x] One LC per SPI; qty and amount within SPI plus tolerance; `UPAS` needs payment days; expiry after issue; currency from the contract.
+- [x] Amendments: match by `id`; add, update, remove; renumber `seq_no` after `SET CONSTRAINTS uq_lc_amendments_lc_seq DEFERRED`; at least one reason; file optional.
+- [x] Current value, expiry and status from the views.
 
 **Tests:** limits, duplicates, all-or-nothing create, amendment reorder, current value and expiry.
 **Exit check:** open two LCs on one contract, amend one, see current value and expiry.
 
+`POST /lcs` sends `header: { contractNo, lcType, paymentDurationDays, bankId }` and `items: [{ spiId, lcNo, issueDate, expiryDate, doneQty, insuranceCoverNoteNo, insuranceCompanyId, files, amendments }]`. `PATCH` takes the same fields flat and changes only what is sent. An amendment is `{ id?, date, value, reasonIds, newShipmentDate, newExpiryDate, charge, remarks, files }`, in order (the order is the number). Responses add the names (`bank`, `insuranceCompany`, `reasons`), `amount`, `currency`, `currentValue`, `currentExpiryDate`, `expiryStatus`, `valueChange` and the PI, SPI and contract data. The server ignores a sent amount or currency.
+
+The frontend uses these through `services/http/lcs.js`.
+
 ### Phase 10: Shipments, BL/CI and checklist
-- [ ] `GET /shipments`, `GET /shipments/:id`, `POST`, `PATCH`, `DELETE`.
-- [ ] At least one contract, no contract twice; one vessel per contract; one open voyage per vessel name and IMO.
-- [ ] BL/CI: SPI belongs to that contract's PI; BL qty within SPI qty plus tolerance; duty paid and discharge permission qty not above total BL qty; empty → `NULL`; with or without LC.
-- [ ] LOI/OBL default when not chosen. Checklist item saved only with a file.
-- [ ] Update children by `id`; soft delete removed contracts.
+- [x] `GET /shipments`, `GET /shipments/:id`, `POST`, `PATCH`, `DELETE`.
+- [x] At least one contract, no contract twice; one vessel per contract; one open voyage per vessel name and IMO.
+- [x] BL/CI: SPI belongs to that contract's PI; BL qty within SPI qty plus tolerance; duty paid and discharge permission qty not above total BL qty; empty → `NULL`; with or without LC.
+- [x] LOI/OBL default when not chosen. Checklist item saved only with a file.
+- [x] Update children by `id`; soft delete removed contracts.
 
 **Tests:** every rule, final status frees the vessel name, checklist file folder with one and two contracts.
 **Exit check:** create a vessel with two contracts, add BL/CI and a checklist file, finish the voyage, create a new voyage with the same name.
 
+Requests send `vesselName`, `vesselTypeId`, `imoNo`, `flag`, `shipper`, `consignee`, `notifyParty`, `portOfRegistry`, `loadPortId`, `holdHatch`, `demurrageRate`, `vesselStatusId`, `eta`, `etc`, `sld`, `contracts: [{ contractNo, dischargeAgainst, loiStatusId, oblStatusId, dutyPaidQty, dischargePermissionQty, importPermitQty, remarks, spiDocs: [{ spiId, blNo, blDate, blQty, ciNo, ciDate, ciAmount }] }]` and `documents: [{ documentTypeId, files }]`. Responses add the names (`vesselType`, `status`, `loadPort`, `loi`, `obl`, `docType`). A contract is matched by its number and a BL/CI row by its SPI. The server calculates the CI amount; a sent `ciAmount` only says that the form recalculated it.
+
+The frontend uses these through `services/http/shipments.js`. The form checks the BL limit on save only for SPIs with an LC; the backend checks every SPI.
+
 ### Phase 11: Reports and dashboard
-- [ ] `GET /reports/vessel-rows`, `GET /reports/vessels/:shipmentId`: same row shape as `services/mock/reports.js`; contracts with no vessel included.
-- [ ] The mock has no dashboard service (the screen uses the list endpoints). Build `dashboard/` only if those lists become slow.
+- [x] `GET /reports/vessel-rows`, `GET /reports/vessels/:shipmentId`: same row shape as `services/mock/reports.js`; contracts with no vessel included.
+- [x] The mock has no dashboard service (the screen uses the list endpoints). Build `dashboard/` only if those lists become slow.
 
 **Tests:** totals against known test data; deleted rows never appear.
 **Exit check:** report totals equal the contract, LC and BL figures.
 
+Both need `reports` view. Rows have `contractNo` (no `contractId`); `id` is `<shipmentId>:<contractNo>` or `unassigned:<contractNo>`. No dashboard API was built.
+
+The frontend uses these through `services/http/reports.js`.
+
 ### Phase 12: Connect the frontend
 Do it module by module. Each step has its own check, and the owner confirms each.
 **The owner decided to connect ready modules early, without changing screen files.** Only `services/` changes (`services/http/`). Step 1 (sign-in, users, master data) is done; connect the next ones after their backend phase.
-- [ ] 12.1 `services/http/` client (token, errors, file open and download with the token); switch by `VITE_API_MODE`; keep the same function names.
+- [x] 12.1 `services/http/` client (token, errors, file open and download with the token); switch by `VITE_API_MODE`; keep the same function names.
 - [x] 12.2 Login and users.
 - [x] 12.3 Master data. `lookups.update` saves one whole object today; the Settings screens must use the per item calls. `settings.spiTolerancePct` is not used (tolerance comes from the contract): remove it.
 - [x] 12.3b Master data calls: groups use the mock names; `DELETE` hides a value (`?permanent=true` deletes); quick add returns one item. The Settings screens check only `settings.edit`; add and remove need `settings.create` and `settings.delete`.
-- [ ] 12.4 Assignments and contracts (`contractId` → `contractNo`, see `DataBaseTable.md` 12.2).
-- [ ] 12.4b Assignment calls: the dialog sends `linkedContractNo` (not `contractId`); history takes `contractNo` only; release returns 204.
-- [ ] 12.5 PI and LC.
-- [ ] 12.6 Shipments, reports, dashboard.
-- [ ] 12.7 Small gaps: packaging `requires_container_qty` checkbox, units from master data, vessel status flags instead of the name "Discharged", tolerance maximum 100, input length limits, whole number payment days.
-- [ ] 12.8 Remove mock services and demo data.
+- [x] 12.4 Assignments and contracts (`contractId` → `contractNo`, see `DataBaseTable.md` 12.2).
+- [x] 12.4b Assignment calls: done in `services/http/assignments.js`, no screen change.
+- [x] 12.4c Contract ids in screen links: the id is the number made address safe (`services/http/contractIds.js`, `CIMS/2026/001` → `CIMS~2F2026~2F001`). Every module is connected.
+- [x] 12.5 PI and LC (`services/http/pis.js`, `services/http/lcs.js`, no screen change). The LC form does not keep amendment ids: `lcs.js` matches them by files, then values, then order.
+- [x] 12.6 Shipments, reports, dashboard (`services/http/shipments.js`, `services/http/reports.js`, no screen change). `shipments.js` adds the empty BL/CI rows the view page shows; `reports.js` gives an empty list without `reports` view, for the dashboard.
+- [x] 12.7 Small gaps: packaging `requires_container_qty` checkbox, units from master data, vessel status flags instead of the name "Discharged" (also the default statuses and the pinned document), tolerance maximum 100, input length limits, whole number payment days.
+- [x] 12.8 Remove mock services and demo data (also the Demo Data page, the demo accounts on the sign-in page, the preview texts, `VITE_API_MODE` and the `localforage` package).
 
-**Exit check:** every screen works (create, view, edit, delete) with `SYSTEM_ADMIN`, `ADMIN` and `USER`.
+**Exit check:** every screen works (create, view, edit, delete) with `SYSTEM_ADMIN`, `ADMIN` and `USER`. (Browser tests so far used `SYSTEM_ADMIN`; `ADMIN` and `USER` rules are covered by the backend tests, not yet clicked through.)
 
 ### Phase 13: Hardening and release
 There is no server yet. Do the first three tasks and the `README.md` on the local machine; do the server tasks when the owner gives the server details.
-- [ ] Every rule of section 6 and `DataBaseTable.md` section 12 has a test.
-- [ ] Cleanup job (files, expired sessions).
-- [ ] Backup and a **tested restore**: `pg_dump` and `cims-files/uploads` together.
-- [ ] Production: HTTPS, Windows service or PM2, `ENVIRONMENT=PRODUCTION`, limited database role, restricted PostgreSQL access.
+- [x] Every rule of section 6 and `DataBaseTable.md` section 12 has a test. (Checked rule by rule: the module tests cover almost all; `tests/rules.test.js` adds the read-access map, the System Administrator and the user ID letter case.)
+- [x] Cleanup job (files, expired sessions). `src/modules/maintenance/cleanup.service.js`; runs when the server starts and daily; `npm run cleanup [-- --dry-run]`. Owner decision 2026-12-09: files deleted long ago are erased after **60 days**.
+- [x] Backup and a **tested restore**: `pg_dump` and `cims-files/uploads` together. `npm run backup` / `npm run restore` (`scripts/lib/backup.js`), folder `D:/CIMS_Backup` (`BACKUP_DIR`). Restore only into an empty database and an empty upload folder.
+- [ ] Production: HTTPS, Windows service or PM2, `ENVIRONMENT=PRODUCTION`, limited database role (a restore needs `CREATE EXTENSION pg_trgm`, which the database owner can do), restricted PostgreSQL access, the daily backup task, and a copy of the backups on another disk or machine.
 - [ ] If a reverse proxy is used, check that `%2F` in contract numbers reaches the backend unchanged.
-- [ ] `README.md`: install, configure, run, update, restore.
+- [x] `README.md`: install, configure, run, update, restore, backup, cleanup. (Server details still to add.)
 
 **Exit check:** a fresh install on the server works by following the README only.
 
@@ -475,13 +526,15 @@ There is no server yet. Do the first three tasks and the `README.md` on the loca
 | 10 | Remove an SPI or PI that has BL/CI data | Blocked with 409 |
 | 11 | Database for tests | `localhost:5433`, database `CIMS_DB_TEST`, user `nayem` (created by the owner) |
 | 12 | A sign-in must not change the user's `updated_at` | Fixed by `prisma/sql/002_users_last_login_keeps_updated_at.sql` |
+| 13 | Rename a contract to the number of a deleted contract | Blocked with 409 |
+| 14 | Read access map in section 6 | As written |
+| 15 | Files of a deleted record, and files removed from a record | Erased from the disk **60 days** later by the cleanup job (2026-12-09) |
+| 16 | Backup folder | `D:/CIMS_Backup` (`BACKUP_DIR`) |
+| 17 | Backup time on the local machine | Every day 10:00 (task "CIMS Daily Backup") |
 
-### Open (the default is used unless the owner decides otherwise)
+### Open
 
-| # | Question | Default | Needed by |
-|---|---|---|---|
-| 1 | Rename a contract to the number of a deleted contract? The deleted row still holds that number. | Block with 409 | Phase 7 |
-| 2 | Read access map in section 6 | As written | Phase 7 |
+None.
 
 ---
 
@@ -501,3 +554,17 @@ There is no server yet. Do the first three tasks and the `README.md` on the loca
 | 2026-12-08 | 5 | Done, 236 tests pass | Added a content check (first bytes must fit the extension). Tests use a temporary upload folder. |
 | 2026-12-08 | 6 | Done, 273 tests pass | Fixed two problems in the Phase 3 user changes: a deleted user could keep a contract assigned at the same moment, and a deadlock between assigning and disabling. |
 | 2026-12-08 | 12, step 1 | Sign-in, users, master data connected | 23 service checks and a browser test pass. `services/http/` has the client (file open and download not done yet: 12.1). Switch back with `VITE_API_MODE=mock`. |
+| 2026-12-08 | 7 | Done, 329 tests and the live exit check pass | Assigning a number now takes the same lock as creating a contract, so a reservation cannot stay unlinked beside its new contract. A rename also links the history of the new number. |
+| 2026-12-08 | 7 (owner corrections) | 335 tests pass | No qty or currency lock; contract delete erases its files; used master values cannot be removed, with a warning on the Master Data screen (checked in the browser). |
+| 2026-12-08 | 12, step 2 | Contracts, assignments and files connected; 336 backend tests pass | Browser test: create with a file, preview, download, edit, rename, transfer, delete. No screen file changed. |
+| 2026-12-08 | 8 | Done, 388 tests and the live exit check pass | Owner: lowering an SPI qty below its LC qty stays allowed; a PI cannot move to another contract. |
+| 2026-12-08 | 12, step 3 | PI connected | Browser test: create with two SPIs and a file, view, edit, list, delete, server error messages. |
+| 2026-12-08 | 9 | Done, 432 tests and the live exit check pass | Owner: an LC cannot move to another contract, and cannot be above its SPI (changed later the same day). Expiry status uses the office date, not the view's. |
+| 2026-12-08 | 12, step 4 | LC connected | Browser test: create with LC and amendment files, date check error on its field, view, add and remove an amendment, delete, list. No screen file changed. |
+| 2026-12-08 | 10 | Done, 473 tests and the live exit check pass | BL qty is checked for every SPI on every save. Not connected to the frontend yet. |
+| 2026-12-08 | 12, step 5 | Shipments connected | Browser test: create with two contracts, BL/CI and a checklist file, server limit error, view, edit to Discharged, list, dashboard, contract view, delete. No screen file changed. |
+| 2026-12-08 | 11 | Done, 486 tests and the live exit check pass | No dashboard API needed. Not connected to the frontend yet. |
+| 2026-12-08 | 12, step 6 | Reports connected; every module now uses the backend | Browser test: report rows and totals, commodity filter, single vessel report, dashboard, a user without `reports` view. Print not tested. No screen file changed. |
+| 2026-12-08 | 12.7 and 12.8 | Done | Footer preview texts removed. Lint, build, 486 backend tests and a browser test (master data flag and rename, contract, shipment defaults) pass. |
+| 2026-12-09 | 13 (local part) | 519 tests and lint pass | Cleanup job (60 days), backup to `D:/CIMS_Backup` and restore (checked on the real `CIMS_DB` into a scratch database: all 40 tables, every row, 4 files byte for byte, time zone), README. Restore refuses a non-empty database or folder. Server tasks wait for the server details. |
+| 2026-12-09 | 13 (backup task) | Done | Task Scheduler task "CIMS Daily Backup", 10:00 daily, log `D:/CIMS_Backup/backup.log`; run once by hand, result 0. |

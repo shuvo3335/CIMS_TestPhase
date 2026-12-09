@@ -82,7 +82,6 @@ export const NAV = [
           { label: 'Shipment', to: '/admin/master-data/shipment' },
           { label: 'Document Types', to: '/admin/master-data/document-types' },
           { label: 'Organizations', to: '/admin/master-data/organizations' },
-          { label: 'Demo Data', to: '/admin/master-data/demo-data', roles: [ROLES.SYSTEM_ADMIN] },
         ],
       },
     ],

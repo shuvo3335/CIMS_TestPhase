@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { useForm, FormProvider, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Button, Stack, Alert } from '@mui/material';
+import { Button, Stack } from '@mui/material';
 import SaveOutlinedIcon from '@mui/icons-material/SaveOutlined';
 import HandshakeOutlinedIcon from '@mui/icons-material/HandshakeOutlined';
 import Inventory2OutlinedIcon from '@mui/icons-material/Inventory2Outlined';
@@ -22,8 +22,8 @@ import { useSubmit } from '@/hooks/useSubmit';
 import { useUnsavedChanges } from '@/hooks/useUnsavedChanges';
 import { calcTotalPrice } from '@/utils/calc';
 import { fmtMoney } from '@/utils/format';
-import { UNITS, CONTRACT_STATUS, isContainerPackaging } from '@/utils/constants';
-import { contractSchema, contractDefaults, toFormValues } from './schema';
+import { CONTRACT_STATUS } from '@/utils/constants';
+import { makeContractSchema, contractDefaults, toFormValues } from './schema';
 
 export default function ContractFormPage() {
   const { id } = useParams();
@@ -40,7 +40,7 @@ export default function ContractFormPage() {
   const create = contractHooks.useCreate();
   const update = contractHooks.useUpdate();
 
-  const methods = useForm({ resolver: zodResolver(contractSchema), defaultValues: contractDefaults, mode: 'onTouched' });
+  const methods = useForm({ resolver: zodResolver(makeContractSchema(lookups?.containerPackaging)), defaultValues: contractDefaults, mode: 'onTouched' });
   const { control, reset, setError, formState } = methods;
   const submit = useSubmit(setError);
   const release = useUnsavedChanges(formState.isDirty && !formState.isSubmitSuccessful);
@@ -49,9 +49,9 @@ export default function ContractFormPage() {
     if (existing.data) reset(toFormValues(existing.data));
   }, [existing.data, reset]);
 
-  const [qty, price, currency, packaging, buyer, seller, country, transportationMethod] = useWatch({
+  const [qty, price, currency, packaging, buyer, seller, country, transportationMethod, unit] = useWatch({
     control,
-    name: ['totalQty', 'unitPrice', 'currency', 'packaging', 'buyer', 'seller', 'country', 'transportationMethod'],
+    name: ['totalQty', 'unitPrice', 'currency', 'packaging', 'buyer', 'seller', 'country', 'transportationMethod', 'unit'],
   });
   // Keep a contract's saved value selectable even if it was removed from Master Data.
   const withCurrent = (list = [], value) => (value && !list.includes(value) ? [value, ...list] : list);
@@ -118,9 +118,6 @@ export default function ContractFormPage() {
       ) : (
         <FormProvider {...methods}>
           <Stack component="form" spacing={3} onSubmit={onSubmit} noValidate>
-            {isEdit && existing.data?.piId && (
-              <Alert severity="info">This contract already has a PI ({existing.data.piNo}), so its total quantity is locked.</Alert>
-            )}
             <SectionCard title="Contract Information" icon={<HandshakeOutlinedIcon />}>
               <FormGrid columns={4}>
                 {restricted ? (
@@ -151,8 +148,8 @@ export default function ContractFormPage() {
                 <RHFText name="commodity" label="Commodity Name" required placeholder="e.g. BULGARIAN WHEAT" slotProps={{ htmlInput: { style: { textTransform: 'uppercase' } } }} />
                 <RHFText name="origin" label="Origin" required />
                 <FormGrid columns={2}>
-                  <RHFText name="totalQty" label="Total Qty" type="number" required disabled={isEdit && !!existing.data?.piId} />
-                  <RHFText name="unit" label="Unit" options={UNITS} required />
+                  <RHFText name="totalQty" label="Total Qty" type="number" required />
+                  <RHFText name="unit" label="Unit" options={withCurrent(lookups?.units, unit)} required />
                 </FormGrid>
                 <FormGrid columns={2}>
                   <RHFText name="unitPrice" label="Unit Price" type="number" required />
@@ -162,7 +159,7 @@ export default function ContractFormPage() {
                 <RHFAutocomplete name="country" label="Country" options={withCurrent(lookups?.countries, country)} />
                 <RHFAutocomplete name="transportationMethod" label="Transportation Method" options={withCurrent(lookups?.transportationMethods, transportationMethod)} />
                 <RHFAutocomplete name="packaging" label="Packaging" options={withCurrent(lookups?.packagingTypes, packaging)} required />
-                {isContainerPackaging(packaging) && (
+                {(lookups?.containerPackaging ?? []).includes(packaging) && (
                   <RHFText name="perContainerQty" label="Per Container Qty" type="number" required endAdornment={methods.getValues('unit')} />
                 )}
               </FormGrid>

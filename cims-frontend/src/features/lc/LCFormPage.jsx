@@ -169,7 +169,7 @@ export default function LCFormPage() {
       const s = pi?.spis.find((x) => x.id === l.spiId);
       if (!s) return;
       const maxQty = maxWithTolerance(s.qty, tolerance);
-      const maxAmount = maxWithTolerance(s.amount, tolerance);
+      const maxAmount = maxWithTolerance(s.amount, tolerance, 2);
       if (toNum(l.doneQty) > maxQty) {
         setError(`lcs.${i}.doneQty`, { type: 'custom', message: `Max allowed ${fmtQty(maxQty, contract.unit)} (SPI qty + ${tolerance}% tolerance)` });
         outOfRange = true;
@@ -502,7 +502,7 @@ function LcCard({ index, pi, takenSpiIds, usedInForm, insuranceCompanies, onAddI
 
   const amount = useWatch({ control, name: `${base}.amount` });
   const maxQty = spi ? maxWithTolerance(spi.qty, tolerance) : 0;
-  const maxAmount = spi ? maxWithTolerance(spi.amount, tolerance) : 0;
+  const maxAmount = spi ? maxWithTolerance(spi.amount, tolerance, 2) : 0;
   const tolNote = tolerance ? ` (+${tolerance}% tolerance)` : '';
   const overQty = spi && toNum(doneQty) > maxQty;
   const overAmount = spi && toNum(amount) > maxAmount;

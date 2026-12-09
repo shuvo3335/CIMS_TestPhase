@@ -33,6 +33,5 @@ export const fileMeta = z.object({
   size: z.number().optional(),
   type: z.string().optional(),
   uploadedAt: z.string().optional(),
-  sample: z.boolean().optional(),
 });
 export const fileList = z.array(fileMeta).default([]);

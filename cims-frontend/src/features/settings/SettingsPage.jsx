@@ -1,32 +1,34 @@
 import { useEffect, useState } from 'react';
 import {
-  Box, Stack, Chip, TextField, Button, Typography, Alert, IconButton, Tooltip,
+  Box, Stack, Chip, TextField, Button, IconButton, Tooltip, Checkbox, FormControlLabel,
   Table, TableHead, TableBody, TableRow, TableCell,
 } from '@mui/material';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import AddIcon from '@mui/icons-material/Add';
 import SaveOutlinedIcon from '@mui/icons-material/SaveOutlined';
-import RestartAltIcon from '@mui/icons-material/RestartAlt';
 import { useSnackbar } from 'notistack';
-import { useQueryClient } from '@tanstack/react-query';
 import PageHeader from '@/components/PageHeader';
 import { SectionCard } from '@/components/Common';
 import { FormSkeleton } from '@/components/States';
 import { useConfirm } from '@/components/ConfirmProvider';
 import { useLookups, useUpdateLookups, useRenameLookup } from '@/hooks/useApi';
-import { resetDemoData } from '@/services/api';
-import { useCan, useIsSystemAdmin } from '@/store/authStore';
+import { useCan } from '@/store/authStore';
 
 const GROUPS = {
-  currencies: { key: 'currencies', label: 'Currencies', hint: 'Used for contract price and LC currency' },
-  incoterms: { key: 'incoterms', label: 'Incoterms' },
+  currencies: { key: 'currencies', maxLength: 5, label: 'Currencies', hint: 'Used for contract price and LC currency' },
+  incoterms: { key: 'incoterms', maxLength: 10, label: 'Incoterms' },
   banks: { key: 'banks', label: 'Banks', hint: 'LC issuing banks' },
-  insuranceCompanies: { key: 'insuranceCompanies', label: 'Insurance Company Name', hint: 'Insurance companies for the LC insurance cover note' },
+  insuranceCompanies: { key: 'insuranceCompanies', maxLength: 120, label: 'Insurance Company Name', hint: 'Insurance companies for the LC insurance cover note' },
   lcAmendmentReasons: { key: 'lcAmendmentReasons', label: 'LC Amendment reasons', hint: 'Reasons selectable on an LC amendment' },
   ports: { key: 'ports', label: 'Ports', hint: 'Port of loading / discharge' },
   countries: { key: 'countries', label: 'Country', hint: 'Country list' },
-  packagingTypes: { key: 'packagingTypes', label: 'Packaging', hint: 'Packaging types' },
+  packagingTypes: {
+    key: 'packagingTypes',
+    label: 'Packaging',
+    hint: 'Packaging types',
+    flag: { key: 'containerPackaging', label: 'Needs per container qty' },
+  },
   transportationMethods: { key: 'transportationMethods', label: 'Transportation Method', hint: 'Modes of transport' },
   vesselTypes: { key: 'vesselTypes', label: 'Vessel Types' },
   shipmentDocuments: { key: 'shipmentDocuments', label: 'Shipment Documents', hint: 'Document checklist on the shipment form; order here is the order shown' },
@@ -34,7 +36,9 @@ const GROUPS = {
   vesselStatuses: { key: 'vesselStatuses', label: 'Vessel Statuses', hint: 'Order here is the order shown in dropdowns' },
 };
 
-function LookupEditor({ label, hint, values, onChange, onRename, readOnly }) {
+/** `flag` ({ label, values, onChange }) adds a tick box; its values are the ticked names. */
+function LookupEditor({ label, hint, values, onChange, onRename, readOnly, maxLength = 200, flag }) {
+  const [ticked, setTicked] = useState(false);
   const [draft, setDraft] = useState('');
   const [editing, setEditing] = useState(null); // original value being edited
   const [error, setError] = useState('');
@@ -43,6 +47,7 @@ function LookupEditor({ label, hint, values, onChange, onRename, readOnly }) {
     setDraft('');
     setEditing(null);
     setError('');
+    setTicked(false);
   };
 
   const submit = async () => {
@@ -53,6 +58,10 @@ function LookupEditor({ label, hint, values, onChange, onRename, readOnly }) {
       if (v !== editing && onRename && !(await onRename(editing, v))) return;
       onChange(values.map((x) => (x === editing ? v : x)));
     } else onChange([...values, v]);
+    if (flag) {
+      const others = flag.values.filter((x) => x !== editing && x !== v);
+      flag.onChange(ticked ? [...others, v] : others);
+    }
     reset();
   };
 
@@ -65,6 +74,7 @@ function LookupEditor({ label, hint, values, onChange, onRename, readOnly }) {
             value={draft}
             error={!!error}
             helperText={error || undefined}
+            slotProps={{ htmlInput: { maxLength } }}
             onChange={(e) => {
               setDraft(e.target.value);
               setError('');
@@ -82,11 +92,18 @@ function LookupEditor({ label, hint, values, onChange, onRename, readOnly }) {
           {editing !== null && <Button onClick={reset}>Cancel</Button>}
         </Stack>
       )}
+      {!readOnly && flag && (
+        <FormControlLabel
+          sx={{ mt: -1, mb: 1 }}
+          control={<Checkbox size="small" checked={ticked} onChange={(e) => setTicked(e.target.checked)} />}
+          label={flag.label}
+        />
+      )}
       <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
         {values.map((v) => (
           <Chip
             key={v}
-            label={v}
+            label={flag?.values.includes(v) ? `${v} · ${flag.label.toLowerCase()}` : v}
             variant={editing === v ? 'filled' : 'outlined'}
             color={editing === v ? 'primary' : 'default'}
             icon={readOnly ? undefined : <EditOutlinedIcon />}
@@ -97,6 +114,7 @@ function LookupEditor({ label, hint, values, onChange, onRename, readOnly }) {
                     setEditing(v);
                     setDraft(v);
                     setError('');
+                    setTicked(!!flag?.values.includes(v));
                   }
             }
             onDelete={
@@ -155,10 +173,10 @@ function BuyerEditor({ values, onChange, onRename, readOnly }) {
       {!readOnly && (
         <Stack spacing={2} sx={{ mb: 2 }}>
           <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', md: '2fr 1fr 1fr 1fr' } }}>
-            <TextField label="Buyer Name" required value={form.name} onChange={set('name')} error={!!error} helperText={error || ' '} />
-            <TextField label="IRC No" value={form.ircNo} onChange={set('ircNo')} helperText=" " />
-            <TextField label="TIN No" value={form.tinNo} onChange={set('tinNo')} helperText=" " />
-            <TextField label="BIN No" value={form.binNo} onChange={set('binNo')} helperText=" " />
+            <TextField label="Buyer Name" required slotProps={{ htmlInput: { maxLength: 200 } }} value={form.name} onChange={set('name')} error={!!error} helperText={error || ' '} />
+            <TextField label="IRC No" slotProps={{ htmlInput: { maxLength: 50 } }} value={form.ircNo} onChange={set('ircNo')} helperText=" " />
+            <TextField label="TIN No" slotProps={{ htmlInput: { maxLength: 50 } }} value={form.tinNo} onChange={set('tinNo')} helperText=" " />
+            <TextField label="BIN No" slotProps={{ htmlInput: { maxLength: 50 } }} value={form.binNo} onChange={set('binNo')} helperText=" " />
           </Box>
           <Stack direction="row" spacing={1}>
             <Button variant="outlined" onClick={submit} startIcon={editingId ? <SaveOutlinedIcon /> : <AddIcon />}>
@@ -235,8 +253,10 @@ function useMasterData() {
   }, [lookups]);
 
   // The user sees a short message (the reason is in the network response) and what is really saved.
-  const showFailure = async () => {
-    enqueueSnackbar('Save failed. Data not saved.', { variant: 'error' });
+  // Values that a contract uses are named in a warning.
+  const showFailure = async (error) => {
+    if (error?.inUse) error.inUse.forEach((message) => enqueueSnackbar(message, { variant: 'warning' }));
+    else enqueueSnackbar('Save failed. Data not saved.', { variant: 'error' });
     const { data } = await refetch();
     if (data) setDraft(data);
   };
@@ -245,8 +265,8 @@ function useMasterData() {
     try {
       await saveLookups.mutateAsync(draft);
       enqueueSnackbar('Settings saved', { variant: 'success' });
-    } catch {
-      await showFailure();
+    } catch (error) {
+      await showFailure(error);
     }
   };
 
@@ -257,8 +277,8 @@ function useMasterData() {
     try {
       await saveLookups.mutateAsync(next);
       enqueueSnackbar('Buyers saved', { variant: 'success' });
-    } catch {
-      await showFailure();
+    } catch (error) {
+      await showFailure(error);
     }
   };
 
@@ -271,8 +291,8 @@ function useMasterData() {
     });
     if (!ok) return false;
     try {
-      const { updated } = await renameLookup.mutateAsync({ group, from, to });
-      enqueueSnackbar(`Renamed. ${updated} existing record${updated === 1 ? '' : 's'} updated`, { variant: 'success' });
+      await renameLookup.mutateAsync({ group, from, to });
+      enqueueSnackbar('Renamed', { variant: 'success' });
       return true;
     } catch {
       await showFailure();
@@ -287,8 +307,8 @@ function useMasterData() {
     try {
       await saveLookups.mutateAsync(next);
       enqueueSnackbar('Sellers saved', { variant: 'success' });
-    } catch {
-      await showFailure();
+    } catch (error) {
+      await showFailure(error);
     }
   };
 
@@ -317,7 +337,9 @@ function LookupGroupPage({ title, subtitle, groupKeys }) {
       <Box sx={{ display: 'grid', gap: 3, gridTemplateColumns: { xs: '1fr', lg: '1fr 1fr' } }}>
         {groupKeys.map((k) => {
           const g = GROUPS[k];
-          return <LookupEditor key={g.key} readOnly={!canEdit} label={g.label} hint={g.hint} values={draft[g.key] || []} onRename={rename(g.key)} onChange={(v) => setDraft((d) => ({ ...d, [g.key]: v }))} />;
+          const set = (key) => (v) => setDraft((d) => ({ ...d, [key]: v }));
+          const flag = g.flag && { label: g.flag.label, values: draft[g.flag.key] || [], onChange: set(g.flag.key) };
+          return <LookupEditor key={g.key} readOnly={!canEdit} label={g.label} hint={g.hint} maxLength={g.maxLength} flag={flag} values={draft[g.key] || []} onRename={rename(g.key)} onChange={set(g.key)} />;
         })}
       </Box>
     </>
@@ -358,47 +380,6 @@ export function OrganizationsPage() {
           onChange={saveSellers}
         />
       </Stack>
-    </>
-  );
-}
-
-export function DemoDataPage() {
-  const { enqueueSnackbar } = useSnackbar();
-  const confirm = useConfirm();
-  const qc = useQueryClient();
-  const isSystemAdmin = useIsSystemAdmin();
-
-  const reset = async () => {
-    const ok = await confirm({
-      title: 'Reset demo data?',
-      message: 'This deletes ALL contracts, PIs, LCs, shipments, users and uploaded files stored in this browser, and restores the sample dataset.',
-      confirmText: 'Reset everything',
-      danger: true,
-    });
-    if (!ok) return;
-    await resetDemoData();
-    qc.invalidateQueries();
-    enqueueSnackbar('Demo data restored', { variant: 'success' });
-  };
-
-  if (!isSystemAdmin) return <Alert severity="warning">Only the System Administrator can access this page.</Alert>;
-
-  return (
-    <>
-      <PageHeader title="Demo Data" subtitle="Restore the sample dataset" breadcrumbs={[{ label: 'Administration' }, { label: 'Master Data' }, { label: 'Demo Data' }]} />
-      <SectionCard title="Demo Data">
-        <Stack spacing={2} alignItems="flex-start">
-          <Alert severity="warning" variant="outlined">
-            The frontend currently stores data in this browser only. Use this to restore the sample dataset.
-          </Alert>
-          <Typography variant="body2" color="text.secondary">
-            Sample: Bulgarian Wheat 55,000 MT (7 SPIs, 7 LCs, MV OCEAN PRIDE), Canadian Yellow Peas (2 of 3 LCs), Brazilian Soybean (no PI).
-          </Typography>
-          <Button color="error" variant="outlined" startIcon={<RestartAltIcon />} onClick={reset}>
-            Reset demo data
-          </Button>
-        </Stack>
-      </SectionCard>
     </>
   );
 }
