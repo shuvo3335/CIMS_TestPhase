@@ -2,6 +2,8 @@
 
 PostgreSQL 15+. The script that creates everything is [`schema.sql`](schema.sql). The analysis behind this design is [`ProjectOverview.md`](ProjectOverview.md).
 
+> **Updated 2026-12-10.** `schema.sql` now includes every later change, so one run on an empty database gives the current structure (41 tables): the users sign-in trigger fix (`cims-backend/prisma/sql/002_...sql`), the LC advising and discounting banks (`003_...sql`, new table `discounting_banks`) and the LC insurance details (`004_...sql`). The numbered SQL files in `cims-backend/prisma/sql/` stay as the upgrade steps for a database that already exists. `001_schema.sql` there is the first version of `schema.sql` and is not changed.
+
 ---
 
 ## 0. Your decisions
@@ -142,6 +144,8 @@ erDiagram
 
     spis ||--o| letters_of_credit : covered_by
     banks ||--o{ letters_of_credit : issues
+    banks |o--o{ letters_of_credit : advises
+    discounting_banks |o--o{ letters_of_credit : discounts
     insurance_companies ||--o{ letters_of_credit : insures
     letters_of_credit ||--o{ lc_amendments : amended_by
     lc_amendments ||--o{ lc_amendment_reason_links : has
@@ -188,7 +192,7 @@ erDiagram
 | Vessel status | Lookup, with `is_default`, `is_final` | Editable; flags replace hard-coded names. |
 | LOI / OBL status | Lookup, with `is_default` | Editable. |
 | Shipment document type | Lookup, with `sort_order`, `is_pinned_first` | Editable and ordered. |
-| Currency, incoterm, bank, port, insurance company, amendment reason, vessel type, country, transportation method | Lookup | Editable in Master Data. |
+| Currency, incoterm, bank, discounting bank, port, insurance company, amendment reason, vessel type, country, transportation method | Lookup | Editable in Master Data. |
 | Packaging type | Lookup, with `requires_container_qty` | Editable; the flag replaces the old fixed `BULK` / `CONTAINER` ENUM. |
 | Unit | Lookup | **Assumption:** new units may be needed. |
 | Buyer, seller | Master tables | Organizations with their own data. |
@@ -304,7 +308,8 @@ All tables here have: `id` BIGINT identity PK, `is_active` BOOLEAN NOT NULL defa
 | `units` | Quantity unit | `code` VARCHAR(10) | 4 |
 | `incoterms` | Delivery term | `code` VARCHAR(10) | 10 |
 | `ports` | Loading and discharge ports ("City, Country") | `name` VARCHAR(200) | 11 |
-| `banks` | LC banks | `name` VARCHAR(200) | 9 |
+| `banks` | LC issuing and advising banks | `name` VARCHAR(200) | 9 |
+| `discounting_banks` | Discounting banks of UPAS LCs | `name` VARCHAR(200) | 0 |
 | `insurance_companies` | LC insurers | `name` VARCHAR(120) | 4 |
 | `lc_amendment_reasons` | Amendment reasons | `name` VARCHAR(200) | 6 |
 | `vessel_types` | Vessel types | `name` VARCHAR(200) | 8 |
@@ -548,7 +553,7 @@ The frontend field `transferredTo` is not stored: after a transfer it equals `as
 | lc_no | VARCHAR(60) | | No | | Yes (not deleted, ignore case) | Not blank |
 | lc_type | `lc_type` | | No | | | |
 | payment_duration_days | INTEGER | | Yes | | | >= 0; required > 0 for UPAS |
-| bank_id | BIGINT | FK | No | | | |
+| bank_id | BIGINT | FK | No | | | Issuing bank |
 | issue_date | DATE | | No | | | |
 | expiry_date | DATE | | No | | | > `issue_date`; original |
 | done_qty | NUMERIC(18,3) | | No | | | > 0 |
@@ -557,10 +562,21 @@ The frontend field `transferredTo` is not stored: after a transfer it equals `as
 | insurance_company_id | BIGINT | FK | No | | | |
 | deleted_at | TIMESTAMPTZ | | Yes | | | Soft delete (BL/CI data does not block it) |
 | deleted_by | VARCHAR(200) | FK | Yes | | | Who soft deleted it (database only, not shown in lists) |
+| advising_bank_id | BIGINT | FK | Yes | | | Optional advising bank (`banks`) |
+| discounting_bank_id | BIGINT | FK | Yes | | | Optional discounting bank (`discounting_banks`); used by UPAS LCs only (the backend clears it for SIGHT) |
+| insurance_valid_from | DATE | | Yes | | | Insurance validity period |
+| insurance_valid_to | DATE | | Yes | | | >= `insurance_valid_from` when both are set |
+| insurance_spi_amount | NUMERIC(18,2) | | Yes | | | > 0. Base amount: the SPI amount by default, editable. Contract currency |
+| insurance_tolerance_pct | NUMERIC(5,2) | | Yes | | | 0 to 100. The contract tolerance by default, editable |
+| insurance_amount | NUMERIC(18,2) | | Yes | | | > 0. **Calculated by the backend:** `insurance_spi_amount` + tolerance %. Contract currency |
+| insurance_dollar_rate | NUMERIC(18,4) | | Yes | | | > 0. BDT for 1 unit of the contract currency; 1 when the contract currency is BDT |
+| insured_amount_bdt | NUMERIC(18,2) | | Yes | | | > 0. **Calculated by the backend:** `insurance_amount` × `insurance_dollar_rate`, in BDT |
 | + std | | | | | | |
 
-**Foreign keys:** `spi_id` → `spis` (an SPI with an LC cannot be removed); `bank_id` → `banks`; `insurance_company_id` → `insurance_companies`. Delete RESTRICT, update RESTRICT.
-**Indexes:** partial unique `spi_id`, `lower(lc_no)`; `spi_id`; `bank_id`; `insurance_company_id`; `expiry_date`; trigram on `lc_no`.
+The insurance columns are all optional: old LCs and LCs without insurance figures have NULL. Example: SPI amount 2,528,000 USD, tolerance 10 % gives insurance amount 2,780,800 USD; at rate 123 the insured amount is 342,038,400 BDT. The columns are listed after `deleted_by` because they were added later.
+
+**Foreign keys:** `spi_id` → `spis` (an SPI with an LC cannot be removed); `bank_id`, `advising_bank_id` → `banks`; `discounting_bank_id` → `discounting_banks`; `insurance_company_id` → `insurance_companies`. Delete RESTRICT, update RESTRICT.
+**Indexes:** partial unique `spi_id`, `lower(lc_no)`; `spi_id`; `bank_id`; `advising_bank_id`; `discounting_bank_id`; `insurance_company_id`; `expiry_date`; trigram on `lc_no`.
 
 ### 8.2 `lc_amendments`
 **Purpose:** amendments of an LC, in order.
@@ -894,7 +910,9 @@ Not started. The mock frontend still saves names and uses `contractId`.
 | contractId | through `spis` → `proforma_invoices.contract_no` |
 | spiId | `letters_of_credit.spi_id` |
 | lcType, paymentDurationDays | `lc_type`, `payment_duration_days` (saved on each LC) |
-| bank | `bank_id` → `banks.name` |
+| bank (Issuing Bank) | `bank_id` → `banks.name` |
+| advisingBank | `advising_bank_id` → `banks.name` (optional) |
+| discountingBank | `discounting_bank_id` → `discounting_banks.name` (UPAS only, optional) |
 | lcNo | `lc_no` |
 | issueDate, expiryDate | `issue_date`, `expiry_date` |
 | doneQty | `done_qty` |
@@ -902,6 +920,11 @@ Not started. The mock frontend still saves names and uses `contractId`.
 | currency | `sales_contracts.currency_id` (read only) |
 | insuranceCoverNoteNo | `insurance_cover_note_no` |
 | insuranceCompany | `insurance_company_id` → `insurance_companies.name` |
+| insuranceValidFrom, insuranceValidTo | `insurance_valid_from`, `insurance_valid_to` |
+| insuranceSpiAmount, insuranceTolerancePct | `insurance_spi_amount`, `insurance_tolerance_pct` |
+| insuranceDollarRate | `insurance_dollar_rate` |
+| insuranceAmount (gray, calculated) | `insurance_amount` |
+| insuredAmountBdt (gray, calculated) | `insured_amount_bdt` |
 | files | `lc_files` → `files` |
 | amendments[].seq, date | `lc_amendments.seq_no`, `amendment_date` |
 | amendments[].value | `new_value` |
@@ -942,7 +965,7 @@ Not started. The mock frontend still saves names and uses `contractId`.
 | Screen list | Table.column |
 |---|---|
 | Currencies, Incoterms | `currencies.code`, `incoterms.code` |
-| Banks, Insurance companies, Amendment reasons | `banks.name`, `insurance_companies.name`, `lc_amendment_reasons.name` |
+| Banks, Discounting banks, Insurance companies, Amendment reasons | `banks.name`, `discounting_banks.name`, `insurance_companies.name`, `lc_amendment_reasons.name` |
 | Ports, Vessel types | `ports.name`, `vessel_types.name` |
 | Countries, Packaging, Transportation methods | `countries.name`, `packaging_types.name` (+ `requires_container_qty`), `transportation_methods.name` |
 | Vessel statuses, LOI/OBL statuses | `vessel_statuses.name`, `discharge_statuses.name` (`sort_order`) |
@@ -959,6 +982,7 @@ Not started. The mock frontend still saves names and uses `contractId`.
 | Vessel report row | `sales_contracts` LEFT JOIN `shipment_contracts` → `shipments` (no shipment = "Not Assigned") |
 | createdByName | `sales_contracts.created_by` → `users.user_name` |
 | lcNos, lcDoneQty, current LC value | `v_lc_summary` |
+| Vessel report: insurance amount | `letters_of_credit.insurance_amount`, shown with the contract currency |
 | lcPendingQty | `total_qty − SUM(v_lc_summary.done_qty)`, not below 0 |
 | blNos, blQty, CI amount | `bl_ci_records` (aggregate per contract) |
 | Report filters | `shipments.vessel_status_id`, `sales_contracts.commodity`, `shipments.eta` |

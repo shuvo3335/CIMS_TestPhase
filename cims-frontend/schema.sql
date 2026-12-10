@@ -10,6 +10,10 @@
 --
 -- The whole script runs in one transaction. If anything fails, nothing
 -- is created. Design notes are in DataBaseTable.md.
+--
+-- Current version (2026-12-10): includes the later changes that are also kept as
+-- upgrade steps in cims-backend/prisma/sql/ (002 users trigger, 003 advising and
+-- discounting banks, 004 LC insurance details). A new database needs only this file.
 -- =====================================================================
 
 BEGIN;
@@ -215,6 +219,20 @@ CREATE TABLE banks (
     CONSTRAINT ck_banks_name CHECK (btrim(name) <> '')
 );
 CREATE UNIQUE INDEX uq_banks_name ON banks (lower(name));
+
+-- Banks that discount UPAS LCs (own list, separate from banks).
+CREATE TABLE discounting_banks (
+    id          BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    name        VARCHAR(200) NOT NULL,
+    sort_order  INTEGER      NOT NULL DEFAULT 0,
+    is_active   BOOLEAN      NOT NULL DEFAULT TRUE,
+    created_at  TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    updated_at  TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    created_by  VARCHAR(200)       REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
+    updated_by  VARCHAR(200)       REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
+    CONSTRAINT ck_discounting_banks_name CHECK (btrim(name) <> '')
+);
+CREATE UNIQUE INDEX uq_discounting_banks_name ON discounting_banks (lower(name));
 
 CREATE TABLE insurance_companies (
     id          BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -522,6 +540,17 @@ CREATE TABLE letters_of_credit (
     updated_by               VARCHAR(200)        REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
     deleted_at               TIMESTAMPTZ,
     deleted_by               VARCHAR(200) REFERENCES users (user_id) ON DELETE RESTRICT ON UPDATE CASCADE,
+    -- Optional banks (bank_id above is the issuing bank).
+    advising_bank_id         BIGINT        REFERENCES banks (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    discounting_bank_id      BIGINT        REFERENCES discounting_banks (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    -- Optional insurance details (NULL when not entered). The amounts are calculated by the backend.
+    insurance_valid_from     DATE,
+    insurance_valid_to       DATE,
+    insurance_spi_amount     NUMERIC(18,2),
+    insurance_tolerance_pct  NUMERIC(5,2),
+    insurance_amount         NUMERIC(18,2),
+    insurance_dollar_rate    NUMERIC(18,4),
+    insured_amount_bdt       NUMERIC(18,2),
     CONSTRAINT ck_letters_of_credit_lc_no CHECK (btrim(lc_no) <> ''),
     CONSTRAINT ck_letters_of_credit_duration CHECK (payment_duration_days IS NULL OR payment_duration_days >= 0),
     CONSTRAINT ck_letters_of_credit_upas CHECK (
@@ -530,7 +559,20 @@ CREATE TABLE letters_of_credit (
     CONSTRAINT ck_letters_of_credit_dates CHECK (expiry_date > issue_date),
     CONSTRAINT ck_letters_of_credit_done_qty CHECK (done_qty > 0),
     CONSTRAINT ck_letters_of_credit_amount CHECK (amount > 0),
-    CONSTRAINT ck_letters_of_credit_cover_note CHECK (btrim(insurance_cover_note_no) <> '')
+    CONSTRAINT ck_letters_of_credit_cover_note CHECK (btrim(insurance_cover_note_no) <> ''),
+    CONSTRAINT ck_letters_of_credit_insurance_period CHECK (
+        insurance_valid_from IS NULL OR insurance_valid_to IS NULL
+        OR insurance_valid_to >= insurance_valid_from),
+    CONSTRAINT ck_letters_of_credit_insurance_spi_amount CHECK (
+        insurance_spi_amount IS NULL OR insurance_spi_amount > 0),
+    CONSTRAINT ck_letters_of_credit_insurance_tolerance CHECK (
+        insurance_tolerance_pct IS NULL OR (insurance_tolerance_pct >= 0 AND insurance_tolerance_pct <= 100)),
+    CONSTRAINT ck_letters_of_credit_insurance_amount CHECK (
+        insurance_amount IS NULL OR insurance_amount > 0),
+    CONSTRAINT ck_letters_of_credit_insurance_rate CHECK (
+        insurance_dollar_rate IS NULL OR insurance_dollar_rate > 0),
+    CONSTRAINT ck_letters_of_credit_insured_bdt CHECK (
+        insured_amount_bdt IS NULL OR insured_amount_bdt > 0)
 );
 -- One LC per SPI.
 CREATE UNIQUE INDEX uq_letters_of_credit_spi   ON letters_of_credit (spi_id) WHERE deleted_at IS NULL;
@@ -538,6 +580,8 @@ CREATE UNIQUE INDEX uq_letters_of_credit_lc_no ON letters_of_credit (lower(lc_no
 CREATE INDEX ix_letters_of_credit_spi_id       ON letters_of_credit (spi_id);
 CREATE INDEX ix_letters_of_credit_bank_id      ON letters_of_credit (bank_id);
 CREATE INDEX ix_letters_of_credit_insurer_id   ON letters_of_credit (insurance_company_id);
+CREATE INDEX ix_letters_of_credit_advising_bank_id    ON letters_of_credit (advising_bank_id);
+CREATE INDEX ix_letters_of_credit_discounting_bank_id ON letters_of_credit (discounting_bank_id);
 CREATE INDEX ix_letters_of_credit_expiry_date  ON letters_of_credit (expiry_date) WHERE deleted_at IS NULL;
 CREATE INDEX ix_letters_of_credit_lc_no_trgm   ON letters_of_credit USING gin (lc_no gin_trgm_ops);
 
@@ -756,6 +800,19 @@ BEGIN
     END LOOP;
 END;
 $$;
+
+-- 10.1b A sign-in saves users.last_login_at. That is not an edit of the user, so it must
+-- not change users.updated_at: the trigger is skipped only when last_login_at is the
+-- only column that changes.
+DROP TRIGGER trg_users_updated_at ON users;
+CREATE TRIGGER trg_users_updated_at
+    BEFORE UPDATE ON users
+    FOR EACH ROW
+    WHEN (
+        OLD.last_login_at IS NOT DISTINCT FROM NEW.last_login_at
+        OR (to_jsonb(OLD) - 'last_login_at') IS DISTINCT FROM (to_jsonb(NEW) - 'last_login_at')
+    )
+    EXECUTE FUNCTION set_updated_at();
 
 -- 10.2 Shipment: fill the default vessel status and keep is_completed correct.
 CREATE FUNCTION shipments_apply_status() RETURNS trigger
@@ -1148,6 +1205,14 @@ COMMENT ON TABLE spis IS 'SPI lines of a PI. Amount = qty x PI unit price (see v
 
 COMMENT ON TABLE letters_of_credit IS 'Letter of credit. One per SPI. Currency comes from the sales contract.';
 COMMENT ON COLUMN letters_of_credit.amount IS 'Original LC value saved when the LC is opened (done_qty x PI unit price).';
+COMMENT ON COLUMN letters_of_credit.bank_id IS 'Issuing bank.';
+COMMENT ON COLUMN letters_of_credit.advising_bank_id IS 'Optional advising bank (from banks).';
+COMMENT ON COLUMN letters_of_credit.discounting_bank_id IS 'Optional discounting bank (from discounting_banks). Used by UPAS LCs only.';
+COMMENT ON COLUMN letters_of_credit.insurance_spi_amount IS 'Base for the insurance amount: the SPI amount by default, editable. In the contract currency.';
+COMMENT ON COLUMN letters_of_credit.insurance_tolerance_pct IS 'Tolerance % added to the base: the contract tolerance by default, editable.';
+COMMENT ON COLUMN letters_of_credit.insurance_amount IS 'Calculated by the backend: insurance_spi_amount + tolerance %. In the contract currency.';
+COMMENT ON COLUMN letters_of_credit.insurance_dollar_rate IS 'BDT for 1 unit of the contract currency. 1 when the contract currency is BDT.';
+COMMENT ON COLUMN letters_of_credit.insured_amount_bdt IS 'Calculated by the backend: insurance_amount x insurance_dollar_rate, in BDT.';
 COMMENT ON COLUMN letters_of_credit.expiry_date IS 'Original expiry date. The current expiry date is in view v_lc_summary.';
 COMMENT ON TABLE lc_amendments IS 'LC amendments in order of seq_no. Each needs at least one reason and one file (checked by the backend).';
 COMMENT ON COLUMN lc_amendments.new_value IS 'New TOTAL LC value after this amendment.';
