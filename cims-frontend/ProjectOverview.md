@@ -1,15 +1,17 @@
 # CIMS: Project Overview (Step 1)
 
-> Written before the backend. The app now uses the backend in `../cims-backend`; the mock services named below were removed.
+> Written before the backend. The app now uses the backend in `../cims-backend`; the old mock services were removed.
 
-> **Last updated:** 2026-12-07. The open questions are decided (section 6), and the text follows the working copy after commit `d35e2f1`, including changes not committed yet. See section 8.
+> **Last updated:** 2026-12-09. The open questions are decided (section 6). The text follows `BackendPlan.md` (the latest plan, the backend is built on it), then `README.md`, then the frontend code. See section 8.
+>
+> The "Where found" columns name the frontend file, or the backend module (`../cims-backend/src/modules/*`) that now holds the rule.
 
 This file describes what the frontend code does and every data field it uses. It is the input for the database design (Step 2 and Step 3).
 
 - **Source:** the current working copy of `cims-frontend` (branch `main`).
 - **File paths** are relative to `cims-frontend/src/` unless noted.
 - **Assumption** marks a guess. **Q1, Q2, ...** point to the questions and decisions in section 6.
-- Where `README.md` and the code disagree, this file follows the code (see section 7).
+- Where this file and `BackendPlan.md` disagree, `BackendPlan.md` wins (see section 7).
 
 ---
 
@@ -21,13 +23,13 @@ The main chain is:
 
 **Sales Contract → Proforma Invoice (PI) with SPIs → Letter of Credit (LC) with amendments → Shipment (vessel, BL, CI, documents) → Reports**
 
-The app has no backend. Data is kept in the browser (`localStorage` for records, `IndexedDB` for files). The mock services in `services/mock/` hold the business rules that a real backend must repeat.
+The app uses the backend in `../cims-backend` (REST API, PostgreSQL). Records are in the database and files are on the server disk. The frontend keeps only the sign-in token (`sessionStorage`) and screen settings in the browser. The business rules are enforced by the backend (`BackendPlan.md` section 6).
 
 ### 1.1 User roles
 
 | Role (code) | Label | What this role can do |
 |---|---|---|
-| `SYSTEM_ADMIN` | System Administrator | Everything. Always has all module permissions. Only role that can add, edit and delete users, set permissions, see user passwords and reset demo data. |
+| `SYSTEM_ADMIN` | System Administrator | Everything. Always has all module permissions. Only role that can add, edit and delete users, set permissions and see user passwords. |
 | `ADMIN` | Admin | Needs module permissions like a normal user. Can change **every** contract (no assignment needed). Can open the Users page to assign, transfer and release contracts. |
 | `USER` | User | Needs module permissions. Can create, edit and delete only contracts **assigned** to them (and their PI, LC, shipment). Can view all records that the module permission allows. |
 
@@ -49,8 +51,8 @@ There is no self sign-up. Disabled users cannot sign in.
 - Permissions are given **per user**, not per role.
 - To change a record, a user needs **both** the module permission **and** the contract assignment (admins skip the assignment check).
 - For a shipment with several contracts, a `USER` must hold **all** of them.
-- Small exceptions: `pi` or `shipment` create/edit may add a port, `lc` create/edit may add an insurance company, `sales_contract` create/edit may add a seller (`services/mock/lookups.js`).
-- The code only ever checks `settings:view` and `settings:edit`. `settings:create` and `settings:delete` exist in the grid but are not used.
+- Small exceptions: `pi` or `shipment` create/edit may add a port, `lc` create/edit may add an insurance company, `sales_contract` create/edit may add a seller (quick add in the backend lookups module).
+- The Master Data screens check only `settings:edit`. `settings:create` and `settings:delete` exist in the grid and the backend, but the screens do not check them yet (open, not decided).
 
 ---
 
@@ -80,21 +82,20 @@ There is no self sign-up. Disabled users cannot sign in.
 | | Shipment: ports, countries, packaging types, transportation methods, vessel types, vessel statuses, incoterms, LOI/OBL statuses | `/admin/master-data/shipment` | same |
 | | Document Types: shipment checklist documents (ordered) | `/admin/master-data/document-types` | same |
 | | Organizations: buyers, sellers | `/admin/master-data/organizations` | same |
-| | Demo Data (reset; mock phase only) | `/admin/master-data/demo-data` | same |
 
 ---
 
 ## 3. Data fields by module
 
-"Required?" follows the Zod form schemas and the mock service checks. "Auto" means the app calculates the value.
+"Required?" follows the Zod form schemas and the backend checks. "Auto" means the app or the server calculates the value.
 
 ### 3.0 Audit fields (every record)
 
-The mock repository (`services/mock/core.js`) stamps these on **every** row of every collection. The real backend must do the same from the signed-in session.
+The backend (`utils/audit.js`) stamps these on **every** row, from the signed-in session. They are never taken from the request body.
 
 | Field name | Where found | Sample value | Required? | Notes |
 |---|---|---|---|---|
-| createdAt | `services/mock/core.js` | `2026-12-02T05:10:00Z` | Auto | Set once on insert. Never changes. |
+| createdAt | backend `utils/audit.js` | `2026-12-02T05:10:00Z` | Auto | Set once on insert. Never changes. |
 | createdById / createdByName | same | `u_demo` / `Commercial Officer` | Auto | Name is a snapshot. Never changes. Empty for seed data. |
 | updatedAt | same | timestamp | Auto | Changed on every save. |
 | updatedById / updatedByName | same | `u_admin` / `System Admin` | Auto | Last person who saved. |
@@ -107,18 +108,18 @@ The mock repository (`services/mock/core.js`) stamps these on **every** row of e
 
 | Field name | Where found | Sample value | Required? | Notes |
 |---|---|---|---|---|
-| id | `services/mock/seed.js` | `u_admin` | Auto | Internal ID. |
+| id | backend `users` | `1` | Auto | Internal ID. |
 | userId | `features/users/UserFormDialog.jsx`, `auth/LoginPage.jsx` | `admin` | Yes | Login name. Min 3. Only letters, numbers, `.`, `-`, `_`. Unique, not case sensitive. In the database it is the primary key of `users` (`user_id`), so a deleted login ID cannot be used again. |
 | name | `UserFormDialog.jsx` | `Commercial Officer` | Yes | Min 2 characters. |
-| password | `UserFormDialog.jsx`, `services/mock/authUsers.js` | `user123` | Yes on create | Min 6. Blank on edit keeps the old one. The mock stores it as plain text **and** as a hash (Q1). |
-| passwordHash | `services/mock/authUsers.js` | SHA-256 hex | Auto | Mock only. The real backend needs a strong hash. |
+| password | `UserFormDialog.jsx`, backend `users` | `user123` | Yes on create | Min 6. Blank on edit keeps the old one. Stored as plain text (decision Q1); returned only to `SYSTEM_ADMIN`. |
+| passwordHash | | | Not used | Removed with the mock. Only the session token is hashed (SHA-256, `user_sessions`). |
 | role | `UserFormDialog.jsx`, `utils/constants.js` | `USER` | Yes | `SYSTEM_ADMIN`, `ADMIN`, `USER`. Default `USER`. |
 | active | `UserFormDialog.jsx` | `true` | Yes | Default true. Disabling releases all assigned contracts. |
 | permissions | `PermissionGrid.jsx`, `utils/permissions.js` | `{ lc: { view: true, edit: true } }` | No | Module × action. Empty for `SYSTEM_ADMIN`. |
 | createdAt | `UserListPage.jsx` | `2026-08-20T09:00:00Z` | Auto | Shown as "Created". |
-| updatedAt, createdBy, updatedBy | `services/mock/core.js` | timestamp, user | Auto | See section 3.0. |
-| activeContracts | `services/mock/authUsers.js` | `3` | Derived | Count of active assignments. Do not store. |
-| token | `store/authStore.js` | `mock.u_admin.1700000000` | Auto | Mock session, kept in `sessionStorage` (Q2). |
+| updatedAt, createdBy, updatedBy | backend `utils/audit.js` | timestamp, user | Auto | See section 3.0. |
+| activeContracts | backend `users` | `3` | Derived | Count of active assignments. Do not store. |
+| token | `store/authStore.js` | random string | Auto | Sent as `Authorization: Bearer`. The database keeps only its hash. Valid 12 hours. Kept in `sessionStorage` and shared between tabs of one browser (Q2). |
 
 Rules: at least one active System Administrator must remain; a user cannot delete their own account.
 
@@ -126,7 +127,7 @@ Rules: at least one active System Administrator must remain; a user cannot delet
 
 | Field name | Where found | Sample value | Required? | Notes |
 |---|---|---|---|---|
-| contractNo | `services/mock/assignments.js`, `AssignContractDialog.jsx` | `NGI/BW/2026/004` | Yes | May be a number for a contract that **does not exist yet** (reserved number). |
+| contractNo | backend `assignments`, `AssignContractDialog.jsx` | `NGI/BW/2026/004` | Yes | May be a number for a contract that **does not exist yet** (reserved number). |
 | salesContractId | `assignments.js` | `sc_bw001` | No | Empty until the contract is created. |
 | assignedTo | `assignments.js` | user ID | Yes | Only active users can receive contracts. |
 | assignedBy | `assignments.js` | user ID | No | Empty means "System" (migration). |
@@ -158,25 +159,26 @@ Rules: one **active** assignment per contract (or per contract number). A non-ad
 | origin | `contracts/schema.js` | `Bulgaria` | Yes | Free text (Q3). Shown as "Origin" on the form, next to the separate Country field below (Q21). |
 | country | `contracts/schema.js` | `Bulgaria` | No | New. Chosen from the Country master list. Shown in the contract list and on the view page. |
 | transportationMethod | `contracts/schema.js` | `Sea` | No | New. Chosen from the Transportation Method master list. |
-| totalQty | `contracts/schema.js` | `55000` | Yes | More than 0. Locked after a PI exists. |
-| unit | `utils/constants.js` | `MT` | Yes | `MT`, `KG`, `LTR`, `PCS`. Fixed list in code. |
+| totalQty | `contracts/schema.js` | `55000` | Yes | More than 0. **Not locked:** it can be edited after a PI or LC exists (owner decision 2026-12-08). The PI or LC total may then differ from the contract; the screens show the remaining qty (`piRemainingQty`, `lcRemainingQty`). |
+| unit | `ContractFormPage.jsx` | `MT` | Yes | From the unit table in the database (`MT, KG, LTR, PCS`). Master Data has no screen for units yet. |
 | unitPrice | `contracts/schema.js` | `245` | Yes | More than 0. |
 | currency | `contracts/schema.js` | `USD` | Yes | Max 5. Master list. |
 | totalPrice | `utils/calc.js` | `13475000.00` | Auto | `totalQty × unitPrice`, 2 decimals. |
-| packaging | `ContractFormPage.jsx`, `utils/constants.js` | `Bulk` | Yes | **Changed:** now a Master Data text (default values `Bulk`, `Container`), not a fixed code. Old records with `BULK` / `CONTAINER` display as `Bulk` / `Container`. Any packaging whose name contains "container" needs `perContainerQty` (Q22). |
-| perContainerQty | `contracts/schema.js` | `25` | If packaging name has "container" | More than 0. Empty for other packaging. |
+| packaging | `ContractFormPage.jsx`, `utils/constants.js` | `Bulk` | Yes | **Changed:** now a Master Data text (default values `Bulk`, `Container`), not a fixed code. Old records with `BULK` / `CONTAINER` display as `Bulk` / `Container`. A packaging with the flag `requires_container_qty` (set in Master Data) needs `perContainerQty` (Q22). |
+| perContainerQty | `contracts/schema.js` | `25` | If the packaging has the flag | More than 0. Empty for other packaging. |
 | shipmentFrom | `contracts/schema.js` | `2026-09-01` | Yes | |
 | shipmentTo | `contracts/schema.js` | `2026-09-30` | Yes | Must be on or after `shipmentFrom`. |
 | remarks | `contracts/schema.js` | `Milling wheat, protein 12.5% min.` | No | Max 1000. |
 | files | `contracts/schema.js` | `Sales Contract NGI-BW-001.pdf` | No | Several files (see 3.9). |
-| createdAt / createdBy / updatedAt / updatedBy | `services/mock/core.js` | timestamp, user | Auto | See section 3.0. `createdByName` is the "Created By" column in the vessel report. |
+| createdAt / createdBy / updatedAt / updatedBy | backend `utils/audit.js` | timestamp, user | Auto | See section 3.0. `createdByName` is the "Created By" column in the vessel report. |
 
 Display only on contract screens (derived, do not store): `piId`, `piNo`, `spiCount`, `shipmentId`, `vesselName`, assignment info, `isPending`, `canModify`, approx. containers (`ceil(totalQty / perContainerQty)`).
 
 IRC / TIN / BIN shown on the form come from the buyer master.
 
 - **List:** search all columns, column filters, sorting, paging (20 per page), CSV export.
-- **Delete rule:** deleting a contract also deletes its PI, SPIs, LCs, BL/CI data and its part of any shipment. A shipment is deleted only when no other contract is on it. The user is warned first.
+- **Delete rule:** deleting a contract also deletes its PI, SPIs, LCs, BL/CI data and its part of any shipment. A shipment is deleted only when no other contract is on it. The user is warned first. The uploaded files of the contract, PI, LCs, amendments and the shipments deleted with it are erased from the disk (a shipment that keeps other contracts keeps its files). The rows stay soft deleted.
+- **Pending:** a contract with PI qty or LC qty still remaining stays pending, also inside the tolerance (`contracts.status.js`).
 
 ### 3.4 Proforma Invoice (PI) and SPI
 
@@ -184,7 +186,7 @@ IRC / TIN / BIN shown on the form come from the buyer master.
 
 | Field name | Where found | Sample value | Required? | Notes |
 |---|---|---|---|---|
-| contractId | `features/pi/schema.js` | `sc_bw001` | Yes | One PI per contract. A new PI needs an `ACTIVE` contract. Cannot change after LCs exist. |
+| contractId | `features/pi/schema.js` | `sc_bw001` | Yes | One PI per contract. A new PI needs an `ACTIVE` contract. A PI and its SPIs cannot be moved to another contract (409, owner decision). |
 | piNo | `pi/schema.js` | `PI-ATB-2026-118` | Yes | Max 60. Unique, not case sensitive. |
 | spiDate | `PIFormPage.jsx` | `2026-08-20` | Yes | Labelled "PI Date" on the form, "SPI Date" on view/list. Default today. |
 | spiValidity | `PIFormPage.jsx` | `2026-10-20` | Yes | "PI Validity". On or after `spiDate`. |
@@ -192,18 +194,18 @@ IRC / TIN / BIN shown on the form come from the buyer master.
 | pol | `pi/schema.js` | `Varna, Bulgaria` | Yes | Port of loading. Master list; can be added inline. |
 | pod | `pi/schema.js` | `Chattogram, Bangladesh` | Yes | Port of discharge. Same list. |
 | files | `pi/schema.js` | `PI-ATB-2026-118.pdf` | No | PI documents. |
-| lcType | `services/mock/seed.js` | `SIGHT` | Not used | Old sample data only. Removed from the PI form. Not part of the design. |
+| lcType | old sample data | `SIGHT` | Not used | Removed from the PI form and the mock data. Not part of the design. |
 
 **SPI (many per PI)**
 
 | Field name | Where found | Sample value | Required? | Notes |
 |---|---|---|---|---|
-| id | `services/mock/pis.js` | `spi_bw_1` | Auto | LC and BL/CI link to this ID. |
+| id | backend `pi` | `spi_bw_1` | Auto | LC and BL/CI link to this ID. |
 | spiNo | `pi/schema.js` | `PI-ATB-2026-118/1` | Yes | Max 60. Unique across all PIs, not case sensitive (Q4). Suggested as `<piNo>/<n>`. |
 | qty | `pi/schema.js` | `8000` | Yes | More than 0. |
 | amount | `utils/calc.js` | `1960000.00` | Auto | `qty × PI unitPrice`. |
 
-Rules: at least one SPI. Sum of SPI qty must equal contract qty within ± contract tolerance. An SPI with an LC cannot be removed. A PI with LCs cannot be deleted. SPI order (1, 2, 3 ...) is shown on screen.
+Rules: at least one SPI. Sum of SPI qty must **not be above** contract qty + contract tolerance %; less is allowed and the rest shows as remaining. An SPI with an LC cannot be removed. A PI with LCs cannot be deleted. An SPI or PI that has BL/CI data cannot be removed either (409, "remove BL/CI first"). An SPI qty can be lowered below its LC qty (the LC must then be corrected before it can be saved). SPI order (1, 2, 3 ...) is shown on screen.
 
 Derived: `totalSpiQty`, `totalSpiAmount`, `lcCount`, pending LC count, per-SPI `lcId` / `lcNo`.
 
@@ -217,8 +219,8 @@ The form opens several LCs at once. `lcType`, `paymentDurationDays`, `bank` and 
 
 | Field name | Where found | Sample value | Required? | Notes |
 |---|---|---|---|---|
-| contractId | `features/lc/schema.js` | `sc_bw001` | Yes | Contract must have a PI. |
-| piId | `services/mock/lcs.js` | `pi_bw001` | Auto | From the contract. |
+| contractId | `features/lc/schema.js` | `sc_bw001` | Yes | Contract must have a PI. An LC cannot be moved to another contract (409); it can change to a free SPI of the same contract. |
+| piId | backend `lc` | `pi_bw001` | Auto | From the contract. |
 | spiId | `lc/schema.js` | `spi_bw_1` | Yes | **One LC per SPI.** |
 | lcType | `utils/constants.js` | `SIGHT` | Yes | `SIGHT` (Sight LC), `UPAS` (Upas LC) (Q5). Old stored `USANCE` values are changed to `UPAS` on load. |
 | paymentDurationDays | `lc/schema.js` | `180` | If `UPAS` | Days. Optional for Sight. |
@@ -227,8 +229,8 @@ The form opens several LCs at once. `lcType`, `paymentDurationDays`, `bank` and 
 | issueDate | `lc/schema.js` | `2026-08-25` | Yes | |
 | expiryDate | `lc/schema.js` | `2026-12-31` | Yes | Must be **after** issue date. |
 | doneQty | `lc/schema.js` | `8000` | Yes | More than 0. Max = SPI qty + tolerance %. |
-| amount | `LCFormPage.jsx` | `1960000.00` | Yes (auto) | Read-only: `doneQty × PI unitPrice`. Max = SPI amount + tolerance %. Original LC value. |
-| currency | `LCFormPage.jsx`, `services/mock/lcs.js` | `USD` | Auto | Always the contract currency, read-only (Q6). Not an LC column in the database. |
+| amount | `LCFormPage.jsx` | `1960000.00` | Yes (auto) | Read-only: `doneQty × PI unitPrice`. Max = SPI amount + tolerance %. Original LC value. The server calculates it and ignores a sent amount. |
+| currency | `LCFormPage.jsx`, backend `lc` | `USD` | Auto | Always the contract currency, read-only (Q6). Not an LC column in the database. |
 | insuranceCoverNoteNo | `lc/schema.js` | `ICN/2026/7701` | Yes | Max 60. |
 | insuranceCompany | `lc/schema.js` | `Green Delta Insurance PLC` | Yes | Max 120. Master list; can be added inline. |
 | files | `lc/schema.js` | `LC-0526-3401.pdf` | No | LC documents. |
@@ -238,13 +240,13 @@ The form opens several LCs at once. `lcType`, `paymentDurationDays`, `bank` and 
 
 | Field name | Where found | Sample value | Required? | Notes |
 |---|---|---|---|---|
-| seq | `services/mock/lcs.js` | `1` | Auto | 1st, 2nd, ... Order in the list. |
+| seq | backend `lc` | `1` | Auto | 1st, 2nd, ... Order in the list. |
 | date | `lc/schema.js` | `2026-09-05` | Yes | |
 | value | `lc/schema.js` | `1999200` | Yes | **New total** LC value after this amendment. More than 0. |
 | valueChange | `lcs.js`, `AmendmentDetails.jsx` | `39200` | Auto | New value minus previous value (first one: minus original amount). Can be negative. |
 | reasons | `AmendmentSection.jsx` | `["Value increase", "Shipment date change"]` | Yes | Multi-select, at least one. Master list. |
 | newShipmentDate | `lc/schema.js` | `2026-10-10` | No | Empty = no change (Q7). |
-| newExpiryDate | `lc/schema.js` | `2027-01-15` | No | Empty = no change (Q7). |
+| newExpiryDate | `lc/schema.js` | `2027-01-15` | No | Empty = no change (Q7). Must be after the LC issue date (422). The amendment value has no upper limit. |
 | charge | `lc/schema.js` | `50` | No | 0 or more, in LC currency. |
 | remarks | `lc/schema.js` | `Shipment period extended by 10 days` | No | Max 500. |
 | files | `lc/schema.js` | `LC-0526-3401 Amendment 1.pdf` | No | **Changed:** optional now (was required). The service check was removed too. |
@@ -270,12 +272,12 @@ Derived: **current LC value** = last amendment value, else `amount`. **Current e
 | loadPort | `shipments/schema.js` | `Varna, Bulgaria` | No | Port master list; can be added inline. |
 | holdHatch | `shipments/schema.js` | `5/5` | No | Text, max 30. |
 | demurrageRate | `shipments/schema.js` | `14500` | No | USD per day (fixed currency in the UI). |
-| status | `services/mock/lookups.js` | `Sailed` | Yes | Vessel status master list. Default `Not Start Yet`. The code treats `Discharged` as "finished". |
+| status | backend `master` | `Sailed` | Yes | Vessel status master list. Default `Not Start Yet`. The code treats `Discharged` as "finished". |
 | eta | `shipments/schema.js` | `2026-11-25` | Yes | Estimated arrival. |
 | etc | `shipments/schema.js` | `2026-11-20` | No | Estimated completion. |
 | sld | `shipments/schema.js` | `2026-10-02` | No | Sailing date. |
-| spd | `services/mock/seed.js`, `reports.js` | `2026-10-01` | Not used | "Shipping Date". Removed from the screens (Q10). |
-| nominationFiles | `seed.js`, `shipments.js` | file list | Not used | Old field. Merged into the "Vessel Nomination" checklist item. |
+| spd | `DataBaseTable.md` | `2026-10-01` | Not used | "Shipping Date". Removed from the screens (Q10). |
+| nominationFiles | old sample data | file list | Not used | Old field. Merged into the "Vessel Nomination" checklist item. |
 
 **Document checklist (per shipment)**
 
@@ -296,8 +298,8 @@ Derived: **current LC value** = last amendment value, else `amount`. **Current e
 | dischargePermissionQty | `shipments/schema.js` | `16000` | No | Same limit. |
 | importPermitQty | `shipments/schema.js` | `20000` | No | 0 or more, no upper limit in the code. Shown on the shipment view, in the shipment list (sum of its contracts), in the vessel report and in the single vessel report. |
 | remarks | `shipments/schema.js` | `Partial duty paid; balance on arrival.` | No | Max 1000. |
-| docPaymentAcceptance | `utils/constants.js`, `seed.js` | `ACCEPTED` | Not used | `PENDING`, `ACCEPTED`, `PAID`. Commented out in the UI (Q10). |
-| docPaymentDate | `seed.js` | `2026-10-20` | Not used | Same (Q10). |
+| docPaymentAcceptance | `DataBaseTable.md` | `ACCEPTED` | Not used | `PENDING`, `ACCEPTED`, `PAID`. Commented out in the UI (Q10). |
+| docPaymentDate | `DataBaseTable.md` | `2026-10-20` | Not used | Same (Q10). |
 
 **BL and CI (one row per SPI of each contract on the shipment)**
 
@@ -321,7 +323,7 @@ Derived: total BL qty, total import permit qty, total CI amount, list of contrac
 
 | Field name | Where found | Sample value | Required? | Notes |
 |---|---|---|---|---|
-| Vessel report row | `services/mock/reports.js` | 1 per shipment + contract | Derived | Contracts without a shipment also appear ("Not Assigned"). |
+| Vessel report row | backend `reports` | 1 per shipment + contract | Derived | Contracts without a shipment also appear ("Not Assigned"). |
 | vesselName, imoNo, shipper, consignee, notifyParty, vesselStatus, eta, etc, sld | `VesselReportPage.jsx` | | Derived | From shipment. |
 | contractNo, createdByName, commodity, origin, shipmentFrom/To, contractQty, unit, currency | same | | Derived | From contract. |
 | buyerName, buyerIrcNo, buyerTinNo, buyerBinNo, sellerName | same | | Derived | From masters. |
@@ -340,7 +342,7 @@ All lists are plain text values today. Names are unique (not case sensitive). Re
 
 | Field name | Where found | Sample value | Required? | Notes |
 |---|---|---|---|---|
-| currencies | `services/mock/lookups.js` | `USD, EUR, GBP, BDT, CNY, JPY, AED, SGD` | | Contract and LC currency. |
+| currencies | `schema.sql` seed | `USD, EUR, GBP, BDT, CNY, JPY, AED, SGD` | | Contract and LC currency. |
 | incoterms | same | `FOB, CFR, CIF, CIP, CPT, DAP, DDP, EXW, FAS, FCA` | | |
 | banks | same | `Sonali Bank PLC` (9 values) | | LC bank. |
 | insuranceCompanies | same | `Green Delta Insurance PLC` (4 values) | | |
@@ -358,9 +360,9 @@ All lists are plain text values today. Names are unique (not case sensitive). Re
 | buyers.tinNo | same | `123456789012` (Assumption: invented) | No | Tax ID. |
 | buyers.binNo | same | `000123456-0101` (Assumption: invented) | No | Business ID. |
 | sellers (name) | same | `Santos Grain Trading S.A.` | Yes | Name only. |
-| settings.spiTolerancePct | `services/mock/lookups.js` | `0` | Not used | No screen uses it. Tolerance now comes from the contract. |
+| settings.spiTolerancePct | | | Removed | Tolerance comes from the contract. |
 
-Today a master value can be removed even if records use it. **Rename** (click a value to edit it) is new: it asks for confirmation and changes the value in the list **and** in every record that uses it (contracts, LCs, PIs, shipments); matching ignores case. Buyers and sellers rename the same way. Ports, sellers and insurance companies can also be added inline from the forms.
+**Remove:** removing a value hides it (`is_active = false`); a permanent delete (`?permanent=true`) works only for an unused value. A value used by a live contract (or its PI, LC or shipment) cannot be removed or deleted by anyone: 409, and the screen shows a warning that names the value and the contract. Adding an old name again makes it active. **Rename** (click a value to edit it) is new: it asks for confirmation and changes the value in the list **and** in every record that uses it (contracts, LCs, PIs, shipments); matching ignores case. Buyers and sellers rename the same way. Ports, sellers and insurance companies can also be added inline from the forms.
 
 ### 3.9 File attachments
 
@@ -371,14 +373,13 @@ Today a master value can be removed even if records use it. **Rename** (click a 
 | size | same | `245760` | Auto | Bytes. Max 20 MB. |
 | type | same | `application/pdf` | Auto | MIME type. Allowed: pdf, jpg, jpeg, png, doc, docx, xls, xlsx. |
 | uploadedAt | same | timestamp | Auto | |
-| sample | `seed.js` | `true` | Not needed | Demo data only. |
-| file content | `fileStore.js` | binary | Yes | Kept apart from the record (Q12). |
+| file content | `fileStore.js` | binary | Yes | Kept apart from the record, on the server disk (Q12). |
 
-Files attach to: Sales Contract, PI, LC, LC amendment, shipment checklist document. Uploaded-by is not recorded today.
+Files attach to: Sales Contract, PI, LC, LC amendment, shipment checklist document. A file is uploaded as soon as it is picked (staging folder) and moved to the contract folder when the record is saved. Uploaded-by is not shown on screen. Files of deleted records are erased from the disk by the cleanup job after 60 days (`BackendPlan.md` section 7).
 
 ### 3.10 Browser-only settings (not for the database)
 
-Theme mode and menu collapsed state (`store/uiStore.js`), floating button position (`LCFormPage.jsx`), seed/migration flags (`seed.js`, `assignments.js`).
+Theme mode and menu collapsed state (`store/uiStore.js`), floating button position (`LCFormPage.jsx`).
 
 ---
 
@@ -458,12 +459,12 @@ The table below keeps the original questions as asked.
 
 | # | Question | Proposed default |
 |---|---|---|
-| Q1 | The mock keeps plain-text passwords and shows them to the System Administrator. Must the database do this? | **No.** Store only a strong hash (bcrypt/argon2). The admin can reset a password but not read it. |
+| Q1 | The old mock kept plain-text passwords and showed them to the System Administrator. Must the database do this? | ~~**No.** Store only a strong hash.~~ **Not chosen:** the owner decided on plain text (section 6.1). |
 | Q2 | Do you need tables for login sessions or refresh tokens, and a login log? | Add a small `user_sessions` table and `last_login_at`. |
 | Q3 | Should commodity and origin become master lists? | Keep as text, as in the UI. |
-| Q4 | Must SPI No be unique only inside one PI, or in the whole system? | Inside one PI (as the code does). |
+| Q4 | Must SPI No be unique only inside one PI, or in the whole system? | ~~Inside one PI.~~ **Not chosen:** unique across all PIs (section 6.1). |
 | Q5 | LC type: the form saves `UPAS`, but the server check and sample data use `USANCE`. So the server never enforces payment days for UPAS. Which values are correct? | `SIGHT` and `UPAS` only. |
-| Q6 | Can an LC currency differ from the contract currency? If yes, LC totals compared with contract value need an exchange rate. | Allow it, no exchange rate for now. |
+| Q6 | Can an LC currency differ from the contract currency? If yes, LC totals compared with contract value need an exchange rate. | ~~Allow it, no exchange rate.~~ **Not chosen:** the LC always uses the contract currency (section 6.1). |
 | Q7 | When an amendment has a new expiry or shipment date, should it change the LC expiry (and status) or the contract shipment dates? Today it changes nothing. | Keep original dates; compute the "current expiry" from the latest amendment. Do not change contract dates. |
 | Q8 | Should shipper, consignee and notify party link to the seller/buyer masters? | Keep as free text. |
 | Q9 | Port of Registry: free text or from the port list? It is often not a trade port (e.g. Panama City). | Free text. |
@@ -513,18 +514,18 @@ Section numbers in this table (1.5, 1.7, 12) refer to [`DataBaseTable.md`](DataB
 
 ## 7. Differences and possible bugs
 
-Status on 2026-12-07. These matter for the backend.
+Status on 2026-12-09, checked against `BackendPlan.md`.
 
 | # | Finding | File | Status |
 |---|---|---|---|
-| 1 | LC type mismatch: `UPAS` in form, `USANCE` in service check and sample data. | `features/lc/schema.js`, `services/mock/lcs.js`, `services/mock/seed.js` | Fixed |
+| 1 | LC type mismatch: `UPAS` in form, `USANCE` in service check and sample data. | `features/lc/schema.js`, backend `lc` | Fixed |
 | 2 | Single vessel report had a "Doc Payment Acceptance" header without a cell. | `features/reports/VesselDetailPage.jsx` | Fixed |
-| 3 | README mentioned an SPI tolerance setting in Master Data; no screen has it. Tolerance comes from the contract. | `README.md`, `services/mock/lookups.js` | README fixed. The unused `spiTolerancePct` setting is still in the code. |
+| 3 | README mentioned an SPI tolerance setting in Master Data; no screen has it. Tolerance comes from the contract. | `README.md`, backend `master` | Fixed (README fixed, `spiTolerancePct` removed in step 12.3). |
 | 4 | README put incoterms under Finance & Banking; the code shows them on the Shipment master page. | `README.md` | Fixed |
-| 5 | Master values and buyers can be removed while still used. The database will block this with foreign keys. | `SettingsPage.jsx` | Open |
-| 6 | The rename rule for countries also renames `pis.origin`, which a PI does not store. | `services/mock/lookups.js` | Open (no effect) |
-| 7 | The contract currency can still be changed after an LC exists. | `services/mock/contracts.js` | Open |
-| 8 | Deleting records does not remove their file contents from IndexedDB. | `services/mock/contracts.js`, `services/fileStore.js` | Open |
+| 5 | Master values and buyers could be removed while still used. | `SettingsPage.jsx` | Fixed: the backend blocks it (409) and the screen shows a warning. |
+| 6 | The rename rule for countries also renamed `pis.origin`, which a PI does not store. | old mock code | Gone with the mock. |
+| 7 | The contract currency can be changed after an LC exists. | backend contracts | Not a bug: owner decision 2026-12-08 (qty and currency stay editable). |
+| 8 | Deleting records did not remove their file contents. | `fileStore.js`, backend `files` | Fixed: contract delete erases the files from the disk; the cleanup job erases the rest after 60 days. |
 
 ---
 
@@ -542,7 +543,18 @@ Commits `7f35cf0` to `27ca84e` (2026-12-02), plus gaps found while re-reading th
 | PI form | Quantity bar shows max qty with tolerance and remaining to max. |
 | Not changed | Roles, permission model, document checklist, hidden fields (`spd`, `docPayment*`). |
 
-Changes after commit `d35e2f1` (not committed yet, 2026-12-07):
+Changes of 2026-12-08 to 2026-12-09 (backend built, frontend connected, see `BackendPlan.md` section 10):
+
+| Area | Change |
+|---|---|
+| Whole app | Mock services, demo data, the Demo Data page and `VITE_API_MODE` removed. Everything goes through `services/http/` to the backend. |
+| Contract | Total qty and currency stay editable after a PI or LC. The contract returns `piRemainingQty` and `lcRemainingQty`. A contract with qty remaining stays pending. |
+| PI / LC | PI and its SPIs cannot move to another contract; an LC cannot move to another contract. SPI or PI with BL/CI data cannot be removed. An LC is never above its SPI (qty and amount, plus tolerance). |
+| Master Data | A used value cannot be removed. Remove hides a value; permanent delete only when unused. Units come from the database. Packaging has the flag `requires_container_qty`. |
+| Files | Staged upload, moved to the contract folder on save. Contract delete erases the files. Cleanup after 60 days. |
+| Users | Session token (12 hours), shared between tabs of one browser. |
+
+Changes after commit `d35e2f1` (2026-12-07):
 
 | Area | Change |
 |---|---|

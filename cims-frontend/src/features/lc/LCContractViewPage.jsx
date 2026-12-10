@@ -96,7 +96,9 @@ export default function LCContractViewPage() {
                     <TableCell>LC No</TableCell>
                     <TableCell>SPI No</TableCell>
                     <TableCell>LC Type</TableCell>
-                    <TableCell>Bank</TableCell>
+                    <TableCell>Issuing Bank</TableCell>
+                    <TableCell>Advising Bank</TableCell>
+                    <TableCell>Discounting Bank</TableCell>
                     <TableCell align="right">LC Done Qty</TableCell>
                     <TableCell align="right">Current Value</TableCell>
                     <TableCell>Issue Date</TableCell>
@@ -115,6 +117,8 @@ export default function LCContractViewPage() {
                         <TableCell sx={{ whiteSpace: 'nowrap' }}>{l.spiNo}</TableCell>
                         <TableCell>{labelOf(LC_TYPES, l.lcType)}</TableCell>
                         <TableCell>{l.bank}</TableCell>
+                        <TableCell>{l.advisingBank || '—'}</TableCell>
+                        <TableCell>{l.discountingBank || '—'}</TableCell>
                         <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>{fmtQty(l.doneQty, l.unit)}</TableCell>
                         <TableCell align="right" sx={{ whiteSpace: 'nowrap', fontWeight: 600 }}>{fmtMoney(latestLcValue(l), l.currency)}</TableCell>
                         <TableCell sx={{ whiteSpace: 'nowrap' }}>{fmtDate(l.issueDate)}</TableCell>
@@ -127,7 +131,7 @@ export default function LCContractViewPage() {
                 {lcs.length > 1 && (
                   <TableFooter>
                     <TableRow>
-                      <TableCell colSpan={4} sx={{ fontWeight: 700 }}>Total</TableCell>
+                      <TableCell colSpan={6} sx={{ fontWeight: 700 }}>Total</TableCell>
                       <TableCell align="right" sx={{ fontWeight: 700 }}>{fmtQty(sumBy(lcs, 'doneQty'), contract?.unit)}</TableCell>
                       <TableCell align="right" sx={{ fontWeight: 700 }}>{fmtMoney(lcs.reduce((a, l) => a + (latestLcValue(l) || 0), 0), contract?.currency)}</TableCell>
                       <TableCell colSpan={3} />

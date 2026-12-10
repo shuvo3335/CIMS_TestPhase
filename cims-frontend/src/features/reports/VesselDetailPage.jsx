@@ -254,7 +254,7 @@ function PrintableReport({ data }) {
           <Table size="small">
             <TableHead>
               <TableRow>
-                {['SPI No', 'SPI Qty', 'LC No', 'Bank', 'LC Done Qty', 'LC Value', 'Amend.', 'Insurance Cover Note', 'BL No', 'BL Date', 'BL Qty', 'CI No', 'CI Amount'].map((h) => (
+                {['SPI No', 'SPI Qty', 'LC No', 'Bank', 'LC Done Qty', 'LC Value', 'Amend.', 'Insurance Cover Note', 'Insurance Amount', 'BL No', 'BL Date', 'BL Qty', 'CI No', 'CI Amount'].map((h) => (
                   <TableCell key={h} align={/Qty|Value|Amount|Amend/.test(h) ? 'right' : 'left'}>
                     {h}
                   </TableCell>
@@ -272,6 +272,7 @@ function PrintableReport({ data }) {
                   <TableCell align="right">{fmtMoney(x.lcValue, x.lcCurrency)}</TableCell>
                   <TableCell align="right">{x.amendments || '—'}</TableCell>
                   <TableCell>{x.insuranceCoverNoteNo || '—'}</TableCell>
+                  <TableCell align="right">{fmtMoney(x.insuranceAmount, x.lcCurrency)}</TableCell>
                   <TableCell>{x.blNo || '—'}</TableCell>
                   <TableCell>{fmtDate(x.blDate)}</TableCell>
                   <TableCell align="right">{fmtQty(x.blQty)}</TableCell>
@@ -293,7 +294,7 @@ function PrintableReport({ data }) {
                 <TableCell align="right" sx={{ fontWeight: 700 }}>
                   {fmtMoney(sumBy(r.spiRows, 'lcValue'))}
                 </TableCell>
-                <TableCell colSpan={4} />
+                <TableCell colSpan={5} />
                 <TableCell align="right" sx={{ fontWeight: 700 }}>
                   {fmtQty(sumBy(r.spiRows, 'blQty'))}
                 </TableCell>

@@ -269,7 +269,7 @@ Light/dark theme, collapsible navigation, responsive layout, unsaved-changes war
 ---
 
 ## Business rules
-The server enforces these rules (`../cims-frontend/BackendPlan.md` section 6); the forms check many of them first:
+The server enforces these rules (`BackendPlan.md` section 6); the forms check many of them first:
 - Vessel 1 ─< n Contracts; each contract ships on one vessel.
 - Contract 1 ─ 1 PI ─< n SPIs; Σ SPI qty is not above contract qty + tolerance % (less is allowed). SPI No is unique across all PIs.
 - Each SPI has at most 1 LC (with amendments; files optional), 1 BL and 1 CI. BL/CI do not need an LC.
@@ -281,8 +281,9 @@ The server enforces these rules (`../cims-frontend/BackendPlan.md` section 6); t
 - LC status from the current expiry date (latest amended one, else original): Active / Expiring (≤ 15 days) / Expired.
 - **Contract assignment:** each contract has one assigned user (transferable). Only that user, an Admin or the System Administrator can create/edit/delete the contract and its PI, LC and shipment; everyone else is view-only (`canModify` on the rows). History is kept.
 - **Contract no:** unique (case ignored). On rename, a no reserved for someone else is rejected, and a `USER` can only change to a no reserved for them.
-- **Contract delete cascades:** PI, SPIs, LCs, BL/CI and the contract's part of a shipment (the shipment goes only if no contract is left). The contract no stays reserved for the assigned user.
-- **Delete guards:** PI with LCs; SPI with LC.
+- **Contract delete cascades:** PI, SPIs, LCs, BL/CI and the contract's part of a shipment (the shipment goes only if no contract is left). The contract no stays reserved for the assigned user. The uploaded files of the contract, its PI, LCs, amendments and the shipments deleted with it are erased from the disk too (a shipment that keeps other contracts keeps its files).
+- **Delete guards:** PI with LCs; SPI with LC. An SPI or PI that has BL/CI data cannot be removed either (409, "remove BL/CI first").
+- **Pending contract:** a contract with PI qty or LC qty still remaining stays pending, also when the remainder is inside the tolerance.
 
 ---
 

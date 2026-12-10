@@ -62,13 +62,22 @@ function amendmentIds(amendments, saved) {
   return ids;
 }
 
+/** An optional master value: empty means none (an empty field must be sent, or the old value stays). */
+const optionalId = (list, name, word, field) => (String(name ?? '').trim() ? idOf(list, name, word, field) : null);
+
 function toHeader(header, lists, prefix) {
   return {
     contractNo: toContractNo(header.contractId),
     lcType: header.lcType,
     // An empty field must be sent: a missing one would keep the old value.
     paymentDurationDays: header.paymentDurationDays ?? null,
-    bankId: idOf(lists.banks, header.bank, 'bank', `${prefix}bank`),
+    bankId: idOf(lists.banks, header.bank, 'issuing bank', `${prefix}bank`),
+    advisingBankId: optionalId(lists.banks, header.advisingBank, 'advising bank', `${prefix}advisingBank`),
+    // Only a UPAS LC has a discounting bank.
+    discountingBankId:
+      header.lcType === 'UPAS'
+        ? optionalId(lists.discountingBanks, header.discountingBank, 'discounting bank', `${prefix}discountingBank`)
+        : null,
   };
 }
 
@@ -90,6 +99,13 @@ function toItem(item, lists, index, saved = []) {
       'insurance company',
       `${base}insuranceCompany`,
     ),
+    // Empty insurance fields must be sent as null: a missing one would keep the old value.
+    // The insurance amount and the BDT amount are worked out by the server.
+    insuranceValidFrom: item.insuranceValidFrom || null,
+    insuranceValidTo: item.insuranceValidTo || null,
+    insuranceSpiAmount: item.insuranceSpiAmount ?? null,
+    insuranceTolerancePct: item.insuranceTolerancePct ?? null,
+    insuranceDollarRate: item.insuranceDollarRate ?? null,
     files: fileIds(item.files),
     amendments: (item.amendments ?? []).map((a, i) => ({
       ...(ids[i] === undefined ? {} : { id: ids[i] }),
@@ -111,10 +127,12 @@ function toItem(item, lists, index, saved = []) {
 const FORM_NAMES = {
   contractNo: 'contractId',
   bankId: 'bank',
+  advisingBankId: 'advisingBank',
+  discountingBankId: 'discountingBank',
   insuranceCompanyId: 'insuranceCompany',
   reasonIds: 'reasons',
 };
-const HEADER_FIELDS = ['contractId', 'lcType', 'paymentDurationDays', 'bank'];
+const HEADER_FIELDS = ['contractId', 'lcType', 'paymentDurationDays', 'bank', 'advisingBank', 'discountingBank'];
 
 /**
  * The input of the form that a backend error belongs to. An error about a whole list or

@@ -18,7 +18,8 @@ import { useCan } from '@/store/authStore';
 const GROUPS = {
   currencies: { key: 'currencies', maxLength: 5, label: 'Currencies', hint: 'Used for contract price and LC currency' },
   incoterms: { key: 'incoterms', maxLength: 10, label: 'Incoterms' },
-  banks: { key: 'banks', label: 'Banks', hint: 'LC issuing banks' },
+  banks: { key: 'banks', label: 'Banks', hint: 'Issuing and advising banks on an LC' },
+  discountingBanks: { key: 'discountingBanks', label: 'Discounting Banks', hint: 'Discounting banks of UPAS LCs' },
   insuranceCompanies: { key: 'insuranceCompanies', maxLength: 120, label: 'Insurance Company Name', hint: 'Insurance companies for the LC insurance cover note' },
   lcAmendmentReasons: { key: 'lcAmendmentReasons', label: 'LC Amendment reasons', hint: 'Reasons selectable on an LC amendment' },
   ports: { key: 'ports', label: 'Ports', hint: 'Port of loading / discharge' },
@@ -37,7 +38,7 @@ const GROUPS = {
 };
 
 /** `flag` ({ label, values, onChange }) adds a tick box; its values are the ticked names. */
-function LookupEditor({ label, hint, values, onChange, onRename, readOnly, maxLength = 200, flag }) {
+function LookupEditor({ label, hint, values, onChange, onRename, can, maxLength = 200, flag }) {
   const [ticked, setTicked] = useState(false);
   const [draft, setDraft] = useState('');
   const [editing, setEditing] = useState(null); // original value being edited
@@ -50,9 +51,13 @@ function LookupEditor({ label, hint, values, onChange, onRename, readOnly, maxLe
     setTicked(false);
   };
 
+  // The form adds (create) or updates (edit): it shows only for what the user may do.
+  const showForm = can.create || (can.edit && editing !== null);
+
   const submit = async () => {
     const v = draft.trim();
     if (!v) return;
+    if (editing === null ? !can.create : !can.edit) return;
     if (values.some((x) => x !== editing && x.toLowerCase() === v.toLowerCase())) return setError('Already exists');
     if (editing !== null) {
       if (v !== editing && onRename && !(await onRename(editing, v))) return;
@@ -67,7 +72,7 @@ function LookupEditor({ label, hint, values, onChange, onRename, readOnly, maxLe
 
   return (
     <SectionCard title={label} subtitle={hint}>
-      {!readOnly && (
+      {showForm && (
         <Stack direction="row" spacing={1} sx={{ mb: 2 }}>
           <TextField
             placeholder={editing !== null ? `Edit ${label.toLowerCase()}…` : `Add ${label.toLowerCase()}…`}
@@ -92,7 +97,7 @@ function LookupEditor({ label, hint, values, onChange, onRename, readOnly, maxLe
           {editing !== null && <Button onClick={reset}>Cancel</Button>}
         </Stack>
       )}
-      {!readOnly && flag && (
+      {showForm && flag && (
         <FormControlLabel
           sx={{ mt: -1, mb: 1 }}
           control={<Checkbox size="small" checked={ticked} onChange={(e) => setTicked(e.target.checked)} />}
@@ -106,9 +111,9 @@ function LookupEditor({ label, hint, values, onChange, onRename, readOnly, maxLe
             label={flag?.values.includes(v) ? `${v} · ${flag.label.toLowerCase()}` : v}
             variant={editing === v ? 'filled' : 'outlined'}
             color={editing === v ? 'primary' : 'default'}
-            icon={readOnly ? undefined : <EditOutlinedIcon />}
+            icon={can.edit ? <EditOutlinedIcon /> : undefined}
             onClick={
-              readOnly
+              !can.edit
                 ? undefined
                 : () => {
                     setEditing(v);
@@ -118,7 +123,7 @@ function LookupEditor({ label, hint, values, onChange, onRename, readOnly, maxLe
                   }
             }
             onDelete={
-              readOnly
+              !can.delete
                 ? undefined
                 : () => {
                     onChange(values.filter((x) => x !== v));
@@ -134,7 +139,7 @@ function LookupEditor({ label, hint, values, onChange, onRename, readOnly, maxLe
 
 const EMPTY_BUYER = { name: '', ircNo: '', tinNo: '', binNo: '' };
 
-function BuyerEditor({ values, onChange, onRename, readOnly }) {
+function BuyerEditor({ values, onChange, onRename, can }) {
   const [form, setForm] = useState(EMPTY_BUYER);
   const [editingId, setEditingId] = useState(null);
   const [error, setError] = useState('');
@@ -146,7 +151,11 @@ function BuyerEditor({ values, onChange, onRename, readOnly }) {
     setError('');
   };
 
+  const showForm = can.create || (can.edit && !!editingId);
+  const showActions = can.edit || can.delete;
+
   const submit = async () => {
+    if (editingId ? !can.edit : !can.create) return;
     const name = form.name.trim();
     if (!name) return setError('Buyer name is required');
     if (values.some((b) => b.id !== editingId && b.name.toLowerCase() === name.toLowerCase())) {
@@ -170,7 +179,7 @@ function BuyerEditor({ values, onChange, onRename, readOnly }) {
 
   return (
     <SectionCard title="Buyers" subtitle="Buyer master with registration numbers">
-      {!readOnly && (
+      {showForm && (
         <Stack spacing={2} sx={{ mb: 2 }}>
           <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', md: '2fr 1fr 1fr 1fr' } }}>
             <TextField label="Buyer Name" required slotProps={{ htmlInput: { maxLength: 200 } }} value={form.name} onChange={set('name')} error={!!error} helperText={error || ' '} />
@@ -194,13 +203,13 @@ function BuyerEditor({ values, onChange, onRename, readOnly }) {
               <TableCell>IRC No</TableCell>
               <TableCell>TIN No</TableCell>
               <TableCell>BIN No</TableCell>
-              {!readOnly && <TableCell align="right">Actions</TableCell>}
+              {showActions && <TableCell align="right">Actions</TableCell>}
             </TableRow>
           </TableHead>
           <TableBody>
             {values.length === 0 && (
               <TableRow>
-                <TableCell colSpan={readOnly ? 4 : 5} align="center" sx={{ color: 'text.secondary' }}>
+                <TableCell colSpan={showActions ? 5 : 4} align="center" sx={{ color: 'text.secondary' }}>
                   No buyers added yet
                 </TableCell>
               </TableRow>
@@ -211,23 +220,27 @@ function BuyerEditor({ values, onChange, onRename, readOnly }) {
                 <TableCell>{b.ircNo || '—'}</TableCell>
                 <TableCell>{b.tinNo || '—'}</TableCell>
                 <TableCell>{b.binNo || '—'}</TableCell>
-                {!readOnly && (
+                {showActions && (
                   <TableCell align="right">
-                    <Tooltip title="Edit">
-                      <IconButton size="small" onClick={() => startEdit(b)}><EditOutlinedIcon fontSize="small" /></IconButton>
-                    </Tooltip>
-                    <Tooltip title="Delete">
-                      <IconButton
-                        size="small"
-                        color="error"
-                        onClick={() => {
-                          onChange(values.filter((x) => x.id !== b.id));
-                          if (editingId === b.id) reset();
-                        }}
-                      >
-                        <DeleteOutlineIcon fontSize="small" />
-                      </IconButton>
-                    </Tooltip>
+                    {can.edit && (
+                      <Tooltip title="Edit">
+                        <IconButton size="small" onClick={() => startEdit(b)}><EditOutlinedIcon fontSize="small" /></IconButton>
+                      </Tooltip>
+                    )}
+                    {can.delete && (
+                      <Tooltip title="Delete">
+                        <IconButton
+                          size="small"
+                          color="error"
+                          onClick={() => {
+                            onChange(values.filter((x) => x.id !== b.id));
+                            if (editingId === b.id) reset();
+                          }}
+                        >
+                          <DeleteOutlineIcon fontSize="small" />
+                        </IconButton>
+                      </Tooltip>
+                    )}
                   </TableCell>
                 )}
               </TableRow>
@@ -244,7 +257,13 @@ function useMasterData() {
   const saveLookups = useUpdateLookups();
   const renameLookup = useRenameLookup();
   const confirm = useConfirm();
-  const canEdit = useCan()('settings', 'edit');
+  const allowed = useCan();
+  // Create, edit and delete are separate permissions (view alone only reads).
+  const can = {
+    create: allowed('settings', 'create'),
+    edit: allowed('settings', 'edit'),
+    delete: allowed('settings', 'delete'),
+  };
   const { enqueueSnackbar } = useSnackbar();
   const [draft, setDraft] = useState(null);
 
@@ -312,12 +331,12 @@ function useMasterData() {
     }
   };
 
-  return { draft, setDraft, isLoading, canEdit, save, saveBuyers, saveSellers, rename };
+  return { draft, setDraft, isLoading, can, save, saveBuyers, saveSellers, rename };
 }
 
 /** A Master Data sub-page: a grid of lookup cards (same look as before) with one Save Changes button. */
 function LookupGroupPage({ title, subtitle, groupKeys }) {
-  const { draft, setDraft, isLoading, canEdit, save, rename } = useMasterData();
+  const { draft, setDraft, isLoading, can, save, rename } = useMasterData();
   if (isLoading || !draft) return <FormSkeleton />;
 
   return (
@@ -327,7 +346,7 @@ function LookupGroupPage({ title, subtitle, groupKeys }) {
         subtitle={subtitle}
         breadcrumbs={[{ label: 'Administration' }, { label: 'Master Data' }, { label: title }]}
         actions={
-          canEdit && (
+          (can.create || can.edit || can.delete) && (
             <Button variant="contained" startIcon={<SaveOutlinedIcon />} onClick={save}>
               Save Changes
             </Button>
@@ -339,7 +358,7 @@ function LookupGroupPage({ title, subtitle, groupKeys }) {
           const g = GROUPS[k];
           const set = (key) => (v) => setDraft((d) => ({ ...d, [key]: v }));
           const flag = g.flag && { label: g.flag.label, values: draft[g.flag.key] || [], onChange: set(g.flag.key) };
-          return <LookupEditor key={g.key} readOnly={!canEdit} label={g.label} hint={g.hint} maxLength={g.maxLength} flag={flag} values={draft[g.key] || []} onRename={rename(g.key)} onChange={set(g.key)} />;
+          return <LookupEditor key={g.key} can={can} label={g.label} hint={g.hint} maxLength={g.maxLength} flag={flag} values={draft[g.key] || []} onRename={rename(g.key)} onChange={set(g.key)} />;
         })}
       </Box>
     </>
@@ -347,7 +366,7 @@ function LookupGroupPage({ title, subtitle, groupKeys }) {
 }
 
 export function FinanceBankingPage() {
-  return <LookupGroupPage title="Finance & Banking" subtitle="Manage currencies, banks, insurance companies and LC amendment reasons" groupKeys={['currencies', 'banks', 'insuranceCompanies', 'lcAmendmentReasons']} />;
+  return <LookupGroupPage title="Finance & Banking" subtitle="Manage currencies, banks, discounting banks, insurance companies and LC amendment reasons" groupKeys={['discountingBanks', 'banks', 'currencies', 'insuranceCompanies', 'lcAmendmentReasons']} />;
 }
 
 export function ShipmentMasterPage() {
@@ -359,7 +378,7 @@ export function DocumentTypesPage() {
 }
 
 export function OrganizationsPage() {
-  const { draft, isLoading, canEdit, saveBuyers, saveSellers, rename } = useMasterData();
+  const { draft, isLoading, can, saveBuyers, saveSellers, rename } = useMasterData();
   if (isLoading || !draft) return <FormSkeleton />;
 
   return (
@@ -370,9 +389,9 @@ export function OrganizationsPage() {
         breadcrumbs={[{ label: 'Administration' }, { label: 'Master Data' }, { label: 'Organizations' }]}
       />
       <Stack spacing={3}>
-        <BuyerEditor readOnly={!canEdit} values={draft.buyers || []} onRename={rename('buyers')} onChange={saveBuyers} />
+        <BuyerEditor can={can} values={draft.buyers || []} onRename={rename('buyers')} onChange={saveBuyers} />
         <LookupEditor
-          readOnly={!canEdit}
+          can={can}
           label="Sellers"
           hint="Seller names used on the contract form"
           values={draft.sellers || []}

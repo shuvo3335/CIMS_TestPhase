@@ -69,7 +69,7 @@ export default function LCListPage() {
       })
       .filter((g) => {
         if (!q) return true;
-        const hay = [g.contractNo, g.buyer, g.seller, g.commodity, ...g.items.flatMap((l) => [l.lcNo, l.spiNo, l.bank])].join(' ').toLowerCase();
+        const hay = [g.contractNo, g.buyer, g.seller, g.commodity, ...g.items.flatMap((l) => [l.lcNo, l.spiNo, l.bank, l.advisingBank, l.discountingBank])].join(' ').toLowerCase();
         return hay.includes(q);
       })
       .sort((a, b) => String(a.contractNo).localeCompare(String(b.contractNo), undefined, { numeric: true }));
@@ -207,7 +207,9 @@ export default function LCListPage() {
                                       <TableCell>LC No</TableCell>
                                       <TableCell>LC Type</TableCell>
                                       <TableCell align="right">Payment (days)</TableCell>
-                                      <TableCell>Bank</TableCell>
+                                      <TableCell>Issuing Bank</TableCell>
+                                      <TableCell>Advising Bank</TableCell>
+                                      <TableCell>Discounting Bank</TableCell>
                                       <TableCell>Issue Date</TableCell>
                                       <TableCell>Expiry Date</TableCell>
                                       <TableCell align="right">LC Done Qty</TableCell>
@@ -216,6 +218,10 @@ export default function LCListPage() {
                                       <TableCell align="right">Current Value</TableCell>
                                       <TableCell>Insurance Cover Note</TableCell>
                                       <TableCell>Insurance Company</TableCell>
+                                      <TableCell>Insurance Validity</TableCell>
+                                      <TableCell align="right">Insurance Amount</TableCell>
+                                      <TableCell align="right">Dollar Rate</TableCell>
+                                      <TableCell align="right">Insured Amount (BDT)</TableCell>
                                       <TableCell>Status</TableCell>
                                       <TableCell>Created By</TableCell>
                                       <TableCell>Created At</TableCell>
@@ -232,6 +238,8 @@ export default function LCListPage() {
                                         <TableCell>{labelOf(LC_TYPES, l.lcType)}</TableCell>
                                         <TableCell align="right">{l.paymentDurationDays ?? '—'}</TableCell>
                                         <TableCell>{l.bank}</TableCell>
+                                        <TableCell>{l.advisingBank || '—'}</TableCell>
+                                        <TableCell>{l.discountingBank || '—'}</TableCell>
                                         <TableCell sx={{ whiteSpace: 'nowrap' }}>{fmtDate(l.issueDate)}</TableCell>
                                         <TableCell sx={{ whiteSpace: 'nowrap' }}>{fmtDate(l.expiryDate)}</TableCell>
                                         <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>{fmtQty(l.doneQty, l.unit)}</TableCell>
@@ -240,6 +248,10 @@ export default function LCListPage() {
                                         <TableCell align="right" sx={{ whiteSpace: 'nowrap', fontWeight: 600 }}>{fmtMoney(l.latestValue, l.currency)}</TableCell>
                                         <TableCell>{l.insuranceCoverNoteNo}</TableCell>
                                         <TableCell>{l.insuranceCompany || '—'}</TableCell>
+                                        <TableCell sx={{ whiteSpace: 'nowrap' }}>{l.insuranceValidFrom || l.insuranceValidTo ? `${fmtDate(l.insuranceValidFrom)} to ${fmtDate(l.insuranceValidTo)}` : '—'}</TableCell>
+                                        <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>{fmtMoney(l.insuranceAmount, l.currency)}</TableCell>
+                                        <TableCell align="right">{l.insuranceDollarRate ?? '—'}</TableCell>
+                                        <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>{fmtMoney(l.insuredAmountBdt, 'BDT')}</TableCell>
                                         <TableCell><StatusChip value={l.status} label={STATUS_LABEL[l.status]} /></TableCell>
                                         <TableCell sx={{ whiteSpace: 'nowrap' }}>{l.createdByName || '—'}</TableCell>
                                         <TableCell sx={{ whiteSpace: 'nowrap' }}>{fmtDateTime(l.createdAt)}</TableCell>

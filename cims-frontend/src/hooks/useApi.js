@@ -56,6 +56,7 @@ export const useLookups = () =>
 export const useAddSeller = () => useInvalidatingMutation((name) => api.lookups.addSeller(name));
 export const useAddPort = () => useInvalidatingMutation((name) => api.lookups.addPort(name));
 export const useAddInsuranceCompany = () => useInvalidatingMutation((name) => api.lookups.addInsuranceCompany(name));
+export const useAddDiscountingBank = () => useInvalidatingMutation((name) => api.lookups.addDiscountingBank(name));
 export const useRenameLookup = () => useInvalidatingMutation(({ group, from, to }) => api.lookups.rename(group, from, to));
 export const useUpdateLookups = () => useInvalidatingMutation((data) => api.lookups.update(data));
 

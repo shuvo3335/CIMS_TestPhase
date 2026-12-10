@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useForm, FormProvider, useWatch, useFieldArray, useFormContext } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Stack, Button, Fab, Portal, Box, Typography, Alert, IconButton, Tooltip, LinearProgress, Chip, Card, CardContent } from '@mui/material';
+import { TextField, InputAdornment, Stack, Button, Fab, Portal, Box, Typography, Alert, IconButton, Tooltip, LinearProgress, Chip, Card, CardContent } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import { useSnackbar } from 'notistack';
@@ -14,7 +14,7 @@ import { SectionCard, FormGrid, Span, DetailGrid } from '@/components/Common';
 import { RHFText, RHFAutocomplete } from '@/components/form/RHFFields';
 import { RHFFileUploader } from '@/components/FileUploader';
 import { FormSkeleton, ErrorState, EmptyState } from '@/components/States';
-import { contractHooks, piHooks, lcHooks, useLookups, useAddInsuranceCompany } from '@/hooks/useApi';
+import { contractHooks, piHooks, lcHooks, useLookups, useAddInsuranceCompany, useAddDiscountingBank } from '@/hooks/useApi';
 import { useSubmit } from '@/hooks/useSubmit';
 import { useUnsavedChanges } from '@/hooks/useUnsavedChanges';
 import { fmtQty, fmtMoney, fmtDate, ordinal } from '@/utils/format';
@@ -25,6 +25,24 @@ import AmendmentSection from './AmendmentSection';
 import AmendmentDetails from './AmendmentDetails';
 import NotAssigned from '@/features/assignments/NotAssigned';
 import { lcSchema, lcDefaults, emptyLc, toFormValues } from './schema';
+
+const insuranceValidity = (l) => (l.insuranceValidFrom || l.insuranceValidTo ? `${fmtDate(l.insuranceValidFrom)} to ${fmtDate(l.insuranceValidTo)}` : '—');
+
+/** A calculated, read-only amount (gray), with its currency attached. */
+function CalculatedAmount({ label, value, unit, helperText }) {
+  return (
+    <TextField
+      label={label}
+      value={value === null ? '' : fmtMoney(value)}
+      helperText={helperText}
+      slotProps={{
+        input: { readOnly: true, endAdornment: <InputAdornment position="end">{unit}</InputAdornment> },
+        inputLabel: { shrink: true },
+      }}
+      sx={{ '& .MuiInputBase-root': { bgcolor: 'action.disabledBackground' } }}
+    />
+  );
+}
 
 export default function LCFormPage() {
   const { id } = useParams();
@@ -43,6 +61,7 @@ export default function LCFormPage() {
   const confirm = useConfirm();
   const { enqueueSnackbar } = useSnackbar();
   const addInsuranceMutation = useAddInsuranceCompany();
+  const addDiscountingMutation = useAddDiscountingBank();
 
   // Save a newly typed insurance company into the shared list so it can be picked on future LCs.
   const addInsuranceCompany = async (name) => {
@@ -53,6 +72,19 @@ export default function LCFormPage() {
       enqueueSnackbar(`Insurance company "${company}" added to the list`, { variant: 'success' });
     } catch (e) {
       enqueueSnackbar(e.message || 'Could not add insurance company', { variant: 'error' });
+      throw e;
+    }
+  };
+
+  // Save a newly typed discounting bank into the shared list so it can be picked on future LCs.
+  const addDiscountingBank = async (name) => {
+    const bank = name.trim();
+    if ((lookups?.discountingBanks ?? []).some((p) => p.toLowerCase() === bank.toLowerCase())) return;
+    try {
+      await addDiscountingMutation.mutateAsync(bank);
+      enqueueSnackbar(`Discounting bank "${bank}" added to the list`, { variant: 'success' });
+    } catch (e) {
+      enqueueSnackbar(e.message || 'Could not add discounting bank', { variant: 'error' });
       throw e;
     }
   };
@@ -80,6 +112,8 @@ export default function LCFormPage() {
     // and would wipe the saved payment duration.
     if (!methods.getValues('lcType')) setValue('paymentDurationDays', '');
     else clearErrors('paymentDurationDays');
+    // Only a UPAS LC has a discounting bank.
+    if (methods.getValues('lcType') !== 'UPAS') setValue('discountingBank', '');
   }, [lcType, setValue, clearErrors, methods]);
 
   const contractOptions = useMemo(
@@ -123,6 +157,13 @@ export default function LCFormPage() {
     if (!contract) return;
     if (fields.length === 0 && availableForNew > 0) append(emptyLc(contract.currency));
     setTimeout(() => lcFieldsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+  };
+
+  // Floating "+" button: add another LC card and scroll to it, so the user need not scroll up.
+  const addLcAndScroll = () => {
+    if (!contract || availableForNew <= 0) return;
+    append(emptyLc(contract.currency));
+    setTimeout(() => lcFieldsRef.current?.lastElementChild?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
   };
 
   // LC currency always follows the contract (also after the contract selection changes).
@@ -180,7 +221,14 @@ export default function LCFormPage() {
       }
     });
     if (outOfRange) return undefined;
-    const header = { lcType: values.lcType, paymentDurationDays: values.paymentDurationDays, bank: values.bank, contractId: values.contractId };
+    const header = {
+      lcType: values.lcType,
+      paymentDurationDays: values.paymentDurationDays,
+      bank: values.bank,
+      advisingBank: values.advisingBank,
+      discountingBank: values.discountingBank,
+      contractId: values.contractId,
+    };
     return submit(
       () => (isEdit ? update.mutateAsync({ id, header, item: values.lcs[0] }) : createMany.mutateAsync({ header, items: values.lcs })),
       {
@@ -202,7 +250,7 @@ export default function LCFormPage() {
     <>
       <PageHeader
         title={isEdit ? `Edit LC ${existing.data?.lcNo ?? ''}` : 'Open Letter of Credit'}
-        subtitle="One LC per SPI. Select the LC type, bank and contract, then open an LC for each SPI."
+        subtitle="One LC per SPI. Select the LC type, banks and contract, then open an LC for each SPI."
         breadcrumbs={[{ label: 'Letter of Credit', to: '/lc' }, { label: isEdit ? 'Edit' : 'New' }]}
         actions={
           isEdit && pi && totalSpis - openedCount > 0 ? (
@@ -238,7 +286,17 @@ export default function LCFormPage() {
                     required={lcType === 'UPAS'}
                     helperText={!lcType ? 'Select LC type first' : lcType === 'SIGHT' ? 'Optional for Sight LC' : undefined}
                   />
-                  <RHFAutocomplete name="bank" label="Bank Name" options={lookups?.banks ?? []} required />
+                  <RHFAutocomplete name="bank" label="Issuing Bank" options={lookups?.banks ?? []} required />
+                  <RHFAutocomplete name="advisingBank" label="Advising Bank" options={lookups?.banks ?? []} />
+                  {lcType === 'UPAS' && (
+                    <RHFAutocomplete
+                      name="discountingBank"
+                      label="Discounting Bank"
+                      options={lookups?.discountingBanks ?? []}
+                      onCreate={addDiscountingBank}
+                      helperText="Not listed? Type the bank name and choose “Add”."
+                    />
+                  )}
                   <RHFAutocomplete
                     name="contractId"
                     label="Sales Contract No"
@@ -322,9 +380,15 @@ export default function LCFormPage() {
                       items={[
                         { label: 'LC Type', value: labelOf(LC_TYPES, l.lcType) },
                         { label: 'Payment Duration', value: l.paymentDurationDays ? `${l.paymentDurationDays} days` : '—' },
-                        { label: 'Bank', value: l.bank },
+                        { label: 'Issuing Bank', value: l.bank },
+                        { label: 'Advising Bank', value: l.advisingBank || '—' },
+                        ...(l.lcType === 'UPAS' ? [{ label: 'Discounting Bank', value: l.discountingBank || '—' }] : []),
                         { label: 'Insurance Cover Note', value: l.insuranceCoverNoteNo },
                         { label: 'Insurance Company', value: l.insuranceCompany || '—' },
+                        { label: 'Insurance Validity', value: insuranceValidity(l) },
+                        { label: 'Insurance Amount', value: fmtMoney(l.insuranceAmount, l.currency) },
+                        { label: 'Dollar Rate', value: l.insuranceDollarRate ?? '—' },
+                        { label: 'Insured Amount (BDT)', value: fmtMoney(l.insuredAmountBdt, 'BDT') },
                         { label: 'Issue Date', value: fmtDate(l.issueDate) },
                         { label: 'Expiry Date', value: fmtDate(l.expiryDate) },
                         { label: 'LC Done Qty', value: fmtQty(l.doneQty, l.unit) },
@@ -389,6 +453,9 @@ export default function LCFormPage() {
             <FormActions submitting={formState.isSubmitting} onCancel={() => navigate(-1)} label={isEdit ? 'Update LC' : `Save ${fields.length || ''} LC(s)`} />
           </Stack>
         </FormProvider>
+      )}
+      {!loading && !isEdit && contract && availableForNew > 0 && (
+        <DraggableFab title={`Add another LC (${availableForNew} SPI(s) available) · drag to move`} onClick={addLcAndScroll} />
       )}
       {!loading && isEdit && (
         <DraggableFab
@@ -495,6 +562,9 @@ function LcCard({ index, pi, takenSpiIds, usedInForm, insuranceCompanies, onAddI
     if (!s) return;
     if (!getValues(`${base}.doneQty`)) setValue(`${base}.doneQty`, String(s.qty), { shouldValidate: true });
     setValue(`${base}.amount`, String(calcSpiAmount(getValues(`${base}.doneQty`), unitPrice)), { shouldValidate: true });
+    // Insurance base and tolerance start from the SPI amount and the contract tolerance (editable).
+    setValue(`${base}.insuranceSpiAmount`, String(s.amount), { shouldDirty: true });
+    setValue(`${base}.insuranceTolerancePct`, String(tolerance ?? 0), { shouldDirty: true });
   };
 
   // LC amount = LC qty × PI unit price
@@ -506,6 +576,14 @@ function LcCard({ index, pi, takenSpiIds, usedInForm, insuranceCompanies, onAddI
   const tolNote = tolerance ? ` (+${tolerance}% tolerance)` : '';
   const overQty = spi && toNum(doneQty) > maxQty;
   const overAmount = spi && toNum(amount) > maxAmount;
+  const [insBase, insTolerance, insRate] = useWatch({
+    control,
+    name: [`${base}.insuranceSpiAmount`, `${base}.insuranceTolerancePct`, `${base}.insuranceDollarRate`],
+  });
+  const isBdt = currency === 'BDT';
+  // Same rule as the server: base + tolerance %, then × dollar rate.
+  const insuranceAmount = toNum(insBase) > 0 ? round2(toNum(insBase) * (1 + toNum(insTolerance) / 100)) : null;
+  const insuredBdt = insuranceAmount === null ? null : isBdt ? insuranceAmount : toNum(insRate) > 0 ? round2(insuranceAmount * toNum(insRate)) : null;
   const warnSx = { formHelperText: { sx: { color: 'warning.main' } } };
 
   return (
@@ -576,6 +654,23 @@ function LcCard({ index, pi, takenSpiIds, usedInForm, insuranceCompanies, onAddI
           helperText="Not listed? Type the company name and choose “Add”."
           required
         />
+        <RHFText name={`${base}.insuranceValidFrom`} label="Insurance Valid From" type="date" />
+        <RHFText name={`${base}.insuranceValidTo`} label="Insurance Valid To" type="date" />
+        <RHFText
+          name={`${base}.insuranceSpiAmount`}
+          label="Insurance SPI Amount"
+          type="number"
+          endAdornment={currency}
+          helperText={spi ? `SPI amount ${fmtMoney(spi.amount, currency)}` : 'Auto from the selected SPI'}
+        />
+        <RHFText name={`${base}.insuranceTolerancePct`} label="Insurance Tolerance" type="number" endAdornment="%" helperText="Auto from the contract" />
+        <CalculatedAmount label="Insurance Amount" value={insuranceAmount} unit={currency} helperText="SPI amount + tolerance %" />
+        {isBdt ? (
+          <RHFText name={`${base}.insuranceDollarRate`} label="Dollar Rate" helperText="Not needed: the contract is in BDT" slotProps={{ htmlInput: { readOnly: true } }} disabled />
+        ) : (
+          <RHFText name={`${base}.insuranceDollarRate`} label="Dollar Rate" type="number" endAdornment={`BDT per ${currency}`} />
+        )}
+        <CalculatedAmount label="Insured Amount" value={insuredBdt} unit="BDT" helperText="Insurance amount × dollar rate" />
         <Span>
           <Typography variant="subtitle2" sx={{ mb: 1 }}>
             LC Documents

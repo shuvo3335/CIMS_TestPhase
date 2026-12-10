@@ -172,4 +172,5 @@ export const lookups = {
   addPort: quickAdd('ports'),
   addSeller: quickAdd('sellers'),
   addInsuranceCompany: quickAdd('insuranceCompanies'),
+  addDiscountingBank: quickAdd('discountingBanks'),
 };
